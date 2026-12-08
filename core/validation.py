@@ -152,7 +152,9 @@ class BatchValidator:
                 seen_filenames.add(lower_name)
 
             if r.main_duration_seconds <= 0:
-                errors.append(f"{prefix}: Main duration must be greater than 0 seconds.")
+                errors.append(f"{prefix}: Thời lượng video phải lớn hơn 0 giây.")
+            elif r.main_duration_seconds > 15 * 3600:
+                errors.append(f"{prefix}: Thời lượng video tối đa là 15 giờ (15:00:00).")
 
             if r.is_motion_mode:
                 mpath = (r.motion_video_path or "").strip()

@@ -134,21 +134,21 @@ class RowEditorWidget(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         outer_lay = QVBoxLayout(self)
-        outer_lay.setContentsMargins(14, 12, 14, 12)
-        outer_lay.setSpacing(8)
+        outer_lay.setContentsMargins(12, 10, 12, 10)
+        outer_lay.setSpacing(6)
 
-        # 1. Header (Cố định ở trên): Tiêu đề + Checkbox Xuất + Tên file MP4
+        # 1. Header (Cố định ở trên): Tiêu đề + Checkbox Xuất + Tên file MP4 + Nút Reset 1 chạm (đã loại bỏ thanh Chế độ trùng lặp)
         header_row = QHBoxLayout()
-        header_row.setSpacing(8)
+        header_row.setSpacing(7)
 
         ic_hdr = QLabel()
-        ic_hdr.setPixmap(qta.icon("mdi6.tune-variant", color="#38BDF8").pixmap(18, 18))
+        ic_hdr.setPixmap(qta.icon("mdi6.tune-variant", color="#38BDF8").pixmap(17, 17))
         header_row.addWidget(ic_hdr)
 
         self.section_title = QLabel("CẤU HÌNH CHI TIẾT VIDEO #01")
         self.section_title.setObjectName("cardHeaderTitle")
         header_row.addWidget(self.section_title)
-        header_row.addSpacing(8)
+        header_row.addSpacing(4)
 
         self.enabled_chk = QCheckBox("Đưa vào lô xuất")
         self.enabled_chk.toggled.connect(self._on_field_edited)
@@ -160,70 +160,43 @@ class RowEditorWidget(QFrame):
         header_row.addWidget(fn_lbl)
 
         self.filename_edit = QLineEdit()
-        self.filename_edit.setMinimumWidth(130)
-        self.filename_edit.setMaximumWidth(210)
-        self.filename_edit.setMinimumHeight(32)
+        self.filename_edit.setMinimumWidth(124)
+        self.filename_edit.setMaximumWidth(205)
+        self.filename_edit.setMinimumHeight(30)
         self.filename_edit.textChanged.connect(self._on_field_edited)
         header_row.addWidget(self.filename_edit)
-        outer_lay.addLayout(header_row)
 
-        # 1b. Thanh chuyển Tab chức năng Kính Lỏng: Black Screen (Có Intro) vs Motion (Video 16:9 + Sound Effect)
-        mode_tab_bar = QFrame()
-        mode_tab_bar.setObjectName("glassMultitaskBar")
-        mode_tab_bar.setMinimumHeight(40)
-        mode_tab_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        mt_lay = QHBoxLayout(mode_tab_bar)
-        mt_lay.setContentsMargins(6, 4, 6, 4)
-        mt_lay.setSpacing(6)
-
-        mt_lbl = QLabel("Chế độ:")
-        mt_lbl.setObjectName("fieldLabel")
-        mt_lay.addWidget(mt_lbl)
-
-        self.mode_black_btn = QPushButton(" Black Screen (Intro)")
-        self.mode_black_btn.setObjectName("viewToggleBtn")
-        self.mode_black_btn.setCheckable(True)
-        self.mode_black_btn.setChecked(True)
-        self.mode_black_btn.setMinimumHeight(30)
-        self.mode_black_btn.setIcon(qta.icon("mdi6.weather-night", color="#38BDF8"))
-        self.mode_black_btn.setToolTip("Chế độ Màn hình Đen có Intro đếm ngược, tiêu đề, 2 icon mưa & âm thanh")
-        self.mode_black_btn.clicked.connect(lambda: self.set_studio_mode("black_screen", emit_update=True))
-        mt_lay.addWidget(self.mode_black_btn)
-
-        self.mode_motion_btn = QPushButton(" Motion (Video 16:9)")
-        self.mode_motion_btn.setObjectName("viewToggleBtn")
-        self.mode_motion_btn.setCheckable(True)
-        self.mode_motion_btn.setChecked(False)
-        self.mode_motion_btn.setMinimumHeight(30)
-        self.mode_motion_btn.setIcon(qta.icon("mdi6.movie-roll", color="#34D399"))
-        self.mode_motion_btn.setToolTip(
-            "Chế độ Motion: Ghép lặp video ngắn (~30s) từ ổ cứng lên khung 16:9 (4h–10h) + Sound Effect (bỏ Intro & tiêu đề)"
-        )
-        self.mode_motion_btn.clicked.connect(lambda: self.set_studio_mode("motion", emit_update=True))
-        mt_lay.addWidget(self.mode_motion_btn)
-
-        mt_lay.addStretch()
-
-        self.mode_hint_badge = QLabel("Black Screen • Intro")
-        self.mode_hint_badge.setObjectName("glassPillBadge")
-        mt_lay.addWidget(self.mode_hint_badge)
-
-        # Nút Reset cấu hình chi tiết về mặc định gốc cho cả 2 chế độ (Black Screen & Motion 16:9)
+        # Nút Reset cấu hình chi tiết về mặc định gốc cho chế độ hiện tại (Black Screen hoặc Motion 16:9)
         self._reset_icon_pm = self._load_reset_icon_pixmap()
         self.reset_detail_btn = QPushButton(" Reset")
         self.reset_detail_btn.setObjectName("resetDetailBtn")
         self.reset_detail_btn.setMinimumHeight(30)
         self.reset_detail_btn.setIcon(QIcon(self._reset_icon_pm))
-        self.reset_detail_btn.setIconSize(QSize(16, 16))
+        self.reset_detail_btn.setIconSize(QSize(15, 15))
         self.reset_detail_btn.setToolTip(
             "Đặt lại toàn bộ cấu hình chi tiết của video đang chọn về mặc định gốc\n"
             "(Áp dụng riêng theo chế độ Black Screen hoặc Motion 16:9, giữ nguyên tên file & STT)"
         )
         self.reset_detail_btn.clicked.connect(self.reset_current_row_defaults)
         self._reset_spin_anim: QVariantAnimation | None = None
-        mt_lay.addWidget(self.reset_detail_btn)
+        header_row.addWidget(self.reset_detail_btn)
+        outer_lay.addLayout(header_row)
 
-        outer_lay.addWidget(mode_tab_bar)
+        # Giữ các nút trạng thái chế độ ẩn để bảo toàn tương thích 100% với MainWindow / phím tắt chuyển chế độ
+        self.mode_black_btn = QPushButton(" Black Screen (Intro)", self)
+        self.mode_black_btn.setCheckable(True)
+        self.mode_black_btn.setChecked(True)
+        self.mode_black_btn.setVisible(False)
+        self.mode_black_btn.clicked.connect(lambda: self.set_studio_mode("black_screen", emit_update=True))
+
+        self.mode_motion_btn = QPushButton(" Motion (Video 16:9)", self)
+        self.mode_motion_btn.setCheckable(True)
+        self.mode_motion_btn.setChecked(False)
+        self.mode_motion_btn.setVisible(False)
+        self.mode_motion_btn.clicked.connect(lambda: self.set_studio_mode("motion", emit_update=True))
+
+        self.mode_hint_badge = QLabel("Black Screen • Intro", self)
+        self.mode_hint_badge.setVisible(False)
 
         div1 = QFrame()
         div1.setObjectName("dividerLine")
@@ -277,40 +250,42 @@ class RowEditorWidget(QFrame):
         dur_row.addWidget(dur_lbl)
 
         self.hours_spin = QSpinBox()
-        self.hours_spin.setRange(0, 24)
+        self.hours_spin.setRange(0, 15)
         self.hours_spin.setSuffix(" giờ")
         self.hours_spin.setMinimumWidth(72)
-        self.hours_spin.setMinimumHeight(32)
-        self.hours_spin.valueChanged.connect(self._on_field_edited)
+        self.hours_spin.setMinimumHeight(30)
+        self.hours_spin.setToolTip("Thời lượng giờ của video (tối đa 15 tiếng)")
+        self.hours_spin.valueChanged.connect(self._on_duration_spin_changed)
         dur_row.addWidget(self.hours_spin)
 
         self.mins_spin = QSpinBox()
         self.mins_spin.setRange(0, 59)
         self.mins_spin.setSuffix(" phút")
-        self.mins_spin.setMinimumWidth(76)
-        self.mins_spin.setMinimumHeight(32)
-        self.mins_spin.valueChanged.connect(self._on_field_edited)
+        self.mins_spin.setMinimumWidth(74)
+        self.mins_spin.setMinimumHeight(30)
+        self.mins_spin.valueChanged.connect(self._on_duration_spin_changed)
         dur_row.addWidget(self.mins_spin)
 
         self.secs_spin = QSpinBox()
         self.secs_spin.setRange(0, 59)
         self.secs_spin.setSuffix(" giây")
-        self.secs_spin.setMinimumWidth(76)
-        self.secs_spin.setMinimumHeight(32)
-        self.secs_spin.valueChanged.connect(self._on_field_edited)
+        self.secs_spin.setMinimumWidth(74)
+        self.secs_spin.setMinimumHeight(30)
+        self.secs_spin.valueChanged.connect(self._on_duration_spin_changed)
         dur_row.addWidget(self.secs_spin)
 
         self._quick_hour_btns = {}
-        for lbl, hrs in [("1g", 1), ("2g", 2), ("3g", 3), ("4g", 4), ("5g", 5), ("6g", 6), ("8g", 8), ("10g", 10)]:
+        for lbl, hrs in [("1g", 1), ("2g", 2), ("3g", 3), ("4g", 4), ("5g", 5), ("6g", 6), ("8g", 8), ("10g", 10), ("12g", 12), ("15g", 15)]:
             btn = QPushButton(lbl)
             btn.setObjectName("ghostBtn")
-            btn.setStyleSheet("padding: 3px 8px; min-height: 22px;")
+            btn.setCheckable(True)
+            btn.setStyleSheet("padding: 2px 7px; min-height: 22px;")
             btn.setToolTip(f"Đặt nhanh thời lượng {hrs} giờ")
-            btn.setMinimumHeight(30)
+            btn.setMinimumHeight(28)
             btn.clicked.connect(lambda _, h=hrs: self._set_quick_hours(h))
             dur_row.addWidget(btn)
             self._quick_hour_btns[hrs] = btn
-        # Mặc định ở Black Screen hiển thị 1g 3g 5g 8g 10g; khi sang Motion hiển thị đầy đủ 1g 2g 3g 4g 6g 8g 10g (1h-10h)
+        # Mặc định ở Black Screen hiển thị 1g 3g 5g 8g 10g 12g 15g; khi sang Motion hiển thị đầy đủ 1g–15g
         self._quick_hour_btns[2].setVisible(False)
         self._quick_hour_btns[4].setVisible(False)
         self._quick_hour_btns[6].setVisible(False)
@@ -1178,9 +1153,13 @@ class RowEditorWidget(QFrame):
 
         self.enabled_chk.setChecked(row.enabled)
         self.filename_edit.setText(row.output_filename)
-        self.hours_spin.setValue(row.duration_hours)
-        self.mins_spin.setValue(row.duration_minutes)
-        self.secs_spin.setValue(row.duration_seconds)
+        clamped_h = max(0, min(15, int(row.duration_hours)))
+        self.hours_spin.setValue(clamped_h)
+        self.mins_spin.setValue(0 if clamped_h >= 15 else max(0, min(59, int(row.duration_minutes))))
+        self.secs_spin.setValue(0 if clamped_h >= 15 else max(0, min(59, int(row.duration_seconds))))
+        self.mins_spin.setEnabled(clamped_h < 15)
+        self.secs_spin.setEnabled(clamped_h < 15)
+        self._sync_quick_hour_highlights()
 
         v_codec = str(getattr(row, "video_codec", "h265") or "h265").strip().lower().replace(".", "")
         idx_vc = self.video_codec_combo.findData("h264" if v_codec in ("h264", "avc", "avc1", "x264") else "h265")
@@ -1367,10 +1346,50 @@ class RowEditorWidget(QFrame):
             f"Đã đặt lại cấu hình chi tiết gốc ({mode_vn}) cho Video #{r.row_id:02d}"
         )
 
+    def _sync_quick_hour_highlights(self):
+        cur_h = self.hours_spin.value()
+        exact_hour = (self.mins_spin.value() == 0 and self.secs_spin.value() == 0)
+        for hrs, btn in self._quick_hour_btns.items():
+            is_sel = exact_hour and cur_h == hrs
+            btn.blockSignals(True)
+            btn.setChecked(is_sel)
+            btn.blockSignals(False)
+            if is_sel:
+                btn.setStyleSheet(
+                    "padding: 2px 7px; min-height: 22px; "
+                    "background-color: rgba(14, 165, 233, 210); color: #FFFFFF; "
+                    "border: 1px solid rgba(125, 211, 252, 230); font-weight: 700;"
+                )
+            else:
+                btn.setStyleSheet("padding: 2px 7px; min-height: 22px;")
+
+    def _on_duration_spin_changed(self):
+        # Đảm bảo thời lượng tối đa đúng 15 giờ 0 phút 0 giây
+        at_max = self.hours_spin.value() >= 15
+        if at_max:
+            self.mins_spin.blockSignals(True)
+            self.secs_spin.blockSignals(True)
+            self.mins_spin.setValue(0)
+            self.secs_spin.setValue(0)
+            self.mins_spin.blockSignals(False)
+            self.secs_spin.blockSignals(False)
+        self.mins_spin.setEnabled(not at_max)
+        self.secs_spin.setEnabled(not at_max)
+        self._sync_quick_hour_highlights()
+        self._on_field_edited()
+
     def _set_quick_hours(self, hrs: int):
-        self.hours_spin.setValue(hrs)
+        h = max(1, min(15, int(hrs)))
+        self.hours_spin.blockSignals(True)
+        self.mins_spin.blockSignals(True)
+        self.secs_spin.blockSignals(True)
+        self.hours_spin.setValue(h)
         self.mins_spin.setValue(0)
         self.secs_spin.setValue(0)
+        self.hours_spin.blockSignals(False)
+        self.mins_spin.blockSignals(False)
+        self.secs_spin.blockSignals(False)
+        self._on_duration_spin_changed()
 
     def _update_rate_control_ui(self):
         is_cbr = (self.rate_control_combo.currentData() or "vbr") == "cbr"
@@ -1626,7 +1645,7 @@ class RowEditorWidget(QFrame):
         self.bs_visual_row_widget.setVisible(not is_motion)
         self.motion_only_box.setVisible(is_motion)
 
-        # Nút chọn nhanh giờ: Black Screen (1g, 3g, 5g, 8g, 10g) | Motion (1g, 2g, 3g, 4g, 5g, 6g, 8g, 10g — trọn dải 1h–10h)
+        # Nút chọn nhanh giờ: Black Screen (1g, 3g, 5g, 8g, 10g, 12g, 15g) | Motion (1g, 2g, 3g, 4g, 5g, 6g, 8g, 10g, 12g, 15g — trọn dải 1h–15h)
         self._quick_hour_btns[1].setVisible(True)
         self._quick_hour_btns[2].setVisible(is_motion)
         self._quick_hour_btns[3].setVisible(True)
@@ -1635,14 +1654,16 @@ class RowEditorWidget(QFrame):
         self._quick_hour_btns[6].setVisible(is_motion)
         self._quick_hour_btns[8].setVisible(True)
         self._quick_hour_btns[10].setVisible(True)
+        self._quick_hour_btns[12].setVisible(True)
+        self._quick_hour_btns[15].setVisible(True)
 
         if is_motion:
-            self.sec1_lbl.setText("THỜI LƯỢNG XUẤT MOTION (TÙY CHỈNH 1H – 10H • NHÂN LẶP TỰ ĐỘNG)")
+            self.sec1_lbl.setText("THỜI LƯỢNG XUẤT MOTION (TÙY CHỈNH 1H – 15H • NHÂN LẶP TỰ ĐỘNG)")
             self.sec3_lbl.setText("ÂM THANH SOUND EFFECT (KHO ÂM THANH & LOOP  •  CLICK PHẢI NGHE THỬ)")
-            self.mode_hint_badge.setText("Motion • Loop 1g–10g")
+            self.mode_hint_badge.setText("Motion • Loop 1g–15g")
             self.test_render_btn.setToolTip("Xuất thử nhanh 15 giây video Motion 16:9 kèm lớp âm thanh Sound Effect")
         else:
-            self.sec1_lbl.setText("THỜI LƯỢNG & MỞ ĐẦU (INTRO)")
+            self.sec1_lbl.setText("THỜI LƯỢNG & MÃ HÓA VIDEO (TỐI ĐA 15 GIỜ)")
             self.sec3_lbl.setText("CẢNH CHÍNH & KHO ÂM THANH  •  (CLICK CHUỘT PHẢI ĐỂ NGHE THỬ / DỪNG ÂM THANH)")
             self.mode_hint_badge.setText("Black Screen • Intro")
             self.test_render_btn.setToolTip("Xuất thử nhanh 15 giây cảnh chính kèm Intro cho video đang chọn")

@@ -679,8 +679,339 @@ def _render_glow_ticks_tile(
     return tile.resize((diameter, diameter), Image.Resampling.LANCZOS)
 
 
+def _render_stopwatch_arc_tile(
+    diameter: int,
+    countdown_value: int,
+    countdown_start: int,
+    sub_progress: float,
+    font: ImageFont.FreeTypeFont,
+    number_color: tuple,
+) -> Image.Image:
+    """Variant 9: Minimalist Pure-White Stopwatch with Bold Inner Progress Arc & Radial Ticks (max 10s)."""
+    ss = 2
+    sz = max(64, diameter * ss)
+    tile = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(tile)
+
+    fg = (255, 255, 255, 255) if _is_default_white(number_color) else (
+        number_color[0], number_color[1], number_color[2], 255
+    )
+
+    cx = sz * 0.50
+    cy = sz * 0.565
+    radius = sz * 0.365
+    bezel_w = max(5, int(sz * 0.042))
+
+    # 1. Top crown stem + wide knurled rectangular crown cap (vertical ridges)
+    neck_w = sz * 0.068
+    neck_h = sz * 0.092
+    neck_top = cy - radius - neck_h + bezel_w * 0.35
+    draw.rectangle([cx - neck_w / 2.0, neck_top, cx + neck_w / 2.0, cy - radius + bezel_w * 0.45], fill=fg)
+
+    cap_w = sz * 0.165
+    cap_h = sz * 0.074
+    cap_top = neck_top - cap_h + 2
+    draw.rounded_rectangle(
+        [cx - cap_w / 2.0, cap_top, cx + cap_w / 2.0, cap_top + cap_h],
+        radius=max(2, int(sz * 0.012)),
+        fill=fg,
+    )
+    for k in range(-4, 5):
+        kx = cx + k * (cap_w * 0.095)
+        draw.line(
+            [(kx, cap_top + cap_h * 0.16), (kx, cap_top + cap_h * 0.84)],
+            fill=(10, 12, 18, 220),
+            width=max(1, int(sz * 0.006)),
+        )
+
+    # 2. Upper-right 45-degree side start/reset pusher button
+    ang45 = math.radians(-42.0)
+    ux, uy = math.cos(ang45), math.sin(ang45)
+    px, py = -uy, ux
+    stem_in = radius - bezel_w * 0.25
+    stem_out = radius + sz * 0.072
+    sw = sz * 0.025
+    draw.polygon(
+        [
+            (cx + ux * stem_in - px * sw, cy + uy * stem_in - py * sw),
+            (cx + ux * stem_in + px * sw, cy + uy * stem_in + py * sw),
+            (cx + ux * stem_out + px * sw, cy + uy * stem_out + py * sw),
+            (cx + ux * stem_out - px * sw, cy + uy * stem_out - py * sw),
+        ],
+        fill=fg,
+    )
+    pw = sz * 0.060
+    ph = sz * 0.036
+    p_base = stem_out - 2
+    p_tip = stem_out + ph
+    draw.polygon(
+        [
+            (cx + ux * p_base - px * pw, cy + uy * p_base - py * pw),
+            (cx + ux * p_base + px * pw, cy + uy * p_base + py * pw),
+            (cx + ux * p_tip + px * pw, cy + uy * p_tip + py * pw),
+            (cx + ux * p_tip - px * pw, cy + uy * p_tip - py * pw),
+        ],
+        fill=fg,
+    )
+
+    # 3. Bold outer circular stopwatch bezel
+    outer_box = [cx - radius, cy - radius, cx + radius, cy + radius]
+    draw.ellipse(outer_box, fill=(0, 0, 0, 210), outline=fg, width=bezel_w)
+
+    # 4. Remaining progress fraction (drains smoothly across the whole countdown up to 10s)
+    total_s = max(1.0, float(max(1, min(10, int(countdown_start)))))
+    rem_frac = max(0.0, min(1.0, (float(countdown_value) - sub_progress * 0.92) / total_s))
+    span_deg = rem_frac * 360.0
+
+    # 5. Thin crisp radial tick marks visible in the cleared right-hand sector
+    t_out = radius - bezel_w * 1.35
+    t_in = t_out - sz * 0.056
+    t_w = max(2, int(sz * 0.011))
+    # Arc runs counter-clockwise from -90 deg (12 o'clock) back by span_deg:
+    # Covered angles in [0, 360) clockwise from 12 o'clock are [360 - span_deg, 360]
+    cleared_deg = 360.0 - span_deg
+    for i in range(1, 12):
+        deg_cw = i * 30.0
+        if deg_cw < cleared_deg - 4.0:
+            a = math.radians(-90.0 + deg_cw)
+            ca, sa = math.cos(a), math.sin(a)
+            draw.line(
+                [(cx + t_in * ca, cy + t_in * sa), (cx + t_out * ca, cy + t_out * sa)],
+                fill=(fg[0], fg[1], fg[2], 235),
+                width=t_w,
+            )
+
+    # 6. Thick bold white inner progress arc sweeping smoothly counter-clockwise from 12 o'clock
+    if span_deg > 2.0:
+        arc_r = radius - bezel_w * 1.48
+        arc_w = max(6, int(sz * 0.068))
+        arc_box = [cx - arc_r, cy - arc_r, cx + arc_r, cy + arc_r]
+        start_a = -90.0 - span_deg
+        end_a = -90.0
+        draw.arc(arc_box, start=start_a, end=end_a, fill=fg, width=arc_w)
+
+    # 7. Crisp bold white numeral centered in stopwatch face
+    num_str = str(max(0, int(countdown_value)))
+    try:
+        big_font = ImageFont.truetype(font.path, size=max(26, int(sz * 0.28))) if hasattr(font, "path") and font.path else font
+    except Exception:
+        big_font = font
+    bb = draw.textbbox((0, 0), num_str, font=big_font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    draw.text((cx - tw / 2.0 - bb[0], cy - th / 2.0 - bb[1]), num_str, font=big_font, fill=fg)
+
+    return tile.resize((diameter, diameter), Image.Resampling.LANCZOS)
+
+
+def _lerp_rgb(stops: list, t: float) -> Tuple[int, int, int]:
+    t = max(0.0, min(1.0, float(t)))
+    if t <= stops[0][0]:
+        return stops[0][1]
+    for i in range(len(stops) - 1):
+        p0, c0 = stops[i]
+        p1, c1 = stops[i + 1]
+        if p0 <= t <= p1:
+            k = (t - p0) / max(1e-6, (p1 - p0))
+            return (
+                int(round(c0[0] + (c1[0] - c0[0]) * k)),
+                int(round(c0[1] + (c1[1] - c0[1]) * k)),
+                int(round(c0[2] + (c1[2] - c0[2]) * k)),
+            )
+    return stops[-1][1]
+
+
+def _render_neon_hourglass_tile(
+    diameter: int,
+    countdown_value: int,
+    countdown_start: int,
+    sub_progress: float,
+    font: ImageFont.FreeTypeFont,
+    number_color: tuple,
+) -> Image.Image:
+    """Variant 10: Dark Squircle + Smooth Violet-Magenta-Amber Gradient Ring + Glowing Hourglass + '00:10' COUNTDOWN."""
+    ss = 2
+    sz = max(72, diameter * ss)
+    tile = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    cx = cy = sz / 2.0
+
+    # 1. Rounded dark-indigo squircle backdrop with subtle corner clipping
+    pad = int(sz * 0.03)
+    card_r = int(sz * 0.22)
+    bg_layer = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    bg_draw = ImageDraw.Draw(bg_layer)
+    bg_draw.rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=card_r, fill=(11, 14, 38, 242))
+    # Soft inner ambient violet/magenta glow at upper center
+    glow_bg = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    gb_d = ImageDraw.Draw(glow_bg)
+    gb_d.ellipse([sz * 0.14, sz * 0.08, sz * 0.86, sz * 0.68], fill=(118, 48, 214, 72))
+    gb_d.ellipse([sz * 0.42, sz * 0.28, sz * 0.94, sz * 0.88], fill=(236, 72, 153, 44))
+    glow_bg = glow_bg.filter(ImageFilter.GaussianBlur(radius=max(6, int(sz * 0.08))))
+    sq_mask = Image.new("L", (sz, sz), 0)
+    ImageDraw.Draw(sq_mask).rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=card_r, fill=255)
+    bg_layer = Image.alpha_composite(bg_layer, glow_bg)
+    tile.paste(bg_layer, (0, 0), sq_mask)
+
+    # 2. Dark subtle circular track ring
+    ring_r = sz * 0.378
+    ring_w = max(8, int(sz * 0.068))
+    track_box = [cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r]
+    draw = ImageDraw.Draw(tile)
+    draw.ellipse(track_box, outline=(56, 62, 108, 125), width=ring_w)
+
+    # 3. Smooth multi-stop neon gradient ring (Indigo -> Violet -> Magenta -> Coral -> Amber)
+    total_s = max(1.0, float(max(1, min(10, int(countdown_start)))))
+    rem_frac = max(0.06, min(1.0, (float(countdown_value) - sub_progress * 0.88) / total_s))
+    span_deg = rem_frac * 320.0  # Sleek open-gap neon sweep like reference image
+    start_deg = -150.0  # Starts upper-left indigo, sweeps clockwise through magenta to warm amber at bottom-right
+
+    stops = [
+        (0.00, (79, 70, 229)),   # Deep Indigo
+        (0.28, (147, 51, 234)),  # Vivid Violet
+        (0.56, (236, 72, 153)),  # Hot Magenta
+        (0.80, (251, 113, 133)), # Coral Pink
+        (1.00, (245, 178, 38)),  # Warm Gold-Amber
+    ]
+
+    ring_layer = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    r_draw = ImageDraw.Draw(ring_layer)
+    dot_r = ring_w / 2.0
+    n_steps = max(90, int(span_deg * 1.4))
+    for i in range(n_steps + 1):
+        t = i / float(max(1, n_steps))
+        ang = math.radians(start_deg + t * span_deg)
+        px = cx + ring_r * math.cos(ang)
+        py = cy + ring_r * math.sin(ang)
+        cr, cg, cb = _lerp_rgb(stops, t)
+        r_draw.ellipse([px - dot_r, py - dot_r, px + dot_r, py + dot_r], fill=(cr, cg, cb, 255))
+
+    ring_glow = ring_layer.filter(ImageFilter.GaussianBlur(radius=max(3, int(sz * 0.024))))
+    tile = Image.alpha_composite(tile, ring_glow)
+    tile = Image.alpha_composite(tile, ring_layer)
+    draw = ImageDraw.Draw(tile)
+
+    # 4. Crisp glowing Violet-Blue Hourglass icon above digits
+    hg_cx = cx
+    hg_cy = cy - sz * 0.165
+    hg_w = sz * 0.092
+    hg_h = sz * 0.112
+    hg_col = (129, 140, 248, 255)
+    hg_hi = (196, 181, 253, 255)
+    hg_lw = max(2, int(sz * 0.014))
+    # Top & bottom caps
+    draw.line([(hg_cx - hg_w * 0.62, hg_cy - hg_h * 0.5), (hg_cx + hg_w * 0.62, hg_cy - hg_h * 0.5)], fill=hg_hi, width=hg_lw)
+    draw.line([(hg_cx - hg_w * 0.62, hg_cy + hg_h * 0.5), (hg_cx + hg_w * 0.62, hg_cy + hg_h * 0.5)], fill=hg_hi, width=hg_lw)
+    # Upper & lower glass triangles
+    draw.polygon(
+        [(hg_cx - hg_w * 0.48, hg_cy - hg_h * 0.46), (hg_cx + hg_w * 0.48, hg_cy - hg_h * 0.46), (hg_cx, hg_cy)],
+        outline=hg_col,
+        fill=(99, 102, 241, 85),
+    )
+    draw.polygon(
+        [(hg_cx - hg_w * 0.48, hg_cy + hg_h * 0.46), (hg_cx + hg_w * 0.48, hg_cy + hg_h * 0.46), (hg_cx, hg_cy)],
+        outline=hg_col,
+        fill=(139, 92, 246, 115),
+    )
+    # Inner bottom sand pile growing slightly as countdown drops
+    sand_k = 0.25 + 0.55 * (1.0 - rem_frac)
+    draw.polygon(
+        [
+            (hg_cx - hg_w * 0.36 * sand_k, hg_cy + hg_h * 0.44),
+            (hg_cx + hg_w * 0.36 * sand_k, hg_cy + hg_h * 0.44),
+            (hg_cx, hg_cy + hg_h * (0.44 - 0.34 * sand_k)),
+        ],
+        fill=(167, 139, 250, 240),
+    )
+
+    # 5. Bold digital '00:10' center readout
+    num_str = f"00:{max(0, min(99, int(countdown_value))):02d}"
+    txt_col = (255, 255, 255, 255) if _is_default_white(number_color) else (
+        number_color[0], number_color[1], number_color[2], 255
+    )
+    try:
+        big_font = ImageFont.truetype(font.path, size=max(24, int(sz * 0.20))) if hasattr(font, "path") and font.path else font
+        sub_font = ImageFont.truetype(font.path, size=max(12, int(sz * 0.056))) if hasattr(font, "path") and font.path else font
+    except Exception:
+        big_font = font
+        sub_font = font
+
+    bb = draw.textbbox((0, 0), num_str, font=big_font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    draw.text((cx - tw / 2.0 - bb[0], cy + sz * 0.012 - th / 2.0 - bb[1]), num_str, font=big_font, fill=txt_col)
+
+    # 6. Tracked 'COUNTDOWN' caption below
+    cap_txt = "C O U N T D O W N"
+    cbb = draw.textbbox((0, 0), cap_txt, font=sub_font)
+    ctw, cth = cbb[2] - cbb[0], cbb[3] - cbb[1]
+    draw.text(
+        (cx - ctw / 2.0 - cbb[0], cy + sz * 0.165 - cth / 2.0 - cbb[1]),
+        cap_txt,
+        font=sub_font,
+        fill=(196, 181, 253, 225),
+    )
+
+    return tile.resize((diameter, diameter), Image.Resampling.LANCZOS)
+
+
+def _render_cinema_white_disc_tile(
+    diameter: int,
+    countdown_value: int,
+    countdown_start: int,
+    sub_progress: float,
+    font: ImageFont.FreeTypeFont,
+    number_color: tuple,
+) -> Image.Image:
+    """Variant 11: High-Contrast White Double-Ring + Sweeping Black Cutout Track + Solid White Disc & Bold Black Numeral."""
+    ss = 2
+    sz = max(64, diameter * ss)
+    tile = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(tile)
+    cx = cy = sz / 2.0
+
+    fg = (255, 255, 255, 255) if _is_default_white(number_color) else (
+        number_color[0], number_color[1], number_color[2], 255
+    )
+    dark = (6, 8, 12, 255)
+
+    # 1. Outer crisp white double ring enclosing a dark sweep channel
+    r_outer = sz * 0.468
+    w_outer = max(3, int(sz * 0.022))
+    draw.ellipse([cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer], fill=dark, outline=fg, width=w_outer)
+
+    # 2. Sweeping thick white progress ring inside outer channel (leaves a bold black gap sweeping clockwise!)
+    r_band = sz * 0.422
+    w_band = max(5, int(sz * 0.044))
+    band_box = [cx - r_band, cy - r_band, cx + r_band, cy + r_band]
+    total_s = max(1.0, float(max(1, min(10, int(countdown_start)))))
+    rem_frac = max(0.05, min(0.95, (float(countdown_value) - sub_progress * 0.90) / total_s))
+    white_span = rem_frac * 360.0
+    # Black gap starts at 12 o'clock (-90°) going counter-clockwise as time progresses
+    draw.arc(band_box, start=-90.0, end=-90.0 + white_span, fill=fg, width=w_band)
+
+    # 3. Crisp black separator channel + solid pure-white center disc
+    r_sep = sz * 0.376
+    draw.ellipse([cx - r_sep, cy - r_sep, cx + r_sep, cy + r_sep], fill=dark)
+
+    r_disc = sz * 0.354
+    draw.ellipse([cx - r_disc, cy - r_disc, cx + r_disc, cy + r_disc], fill=fg)
+
+    # 4. Bold jet-black high-impact numeral in center
+    num_str = str(max(0, int(countdown_value)))
+    try:
+        big_font = ImageFont.truetype(font.path, size=max(28, int(sz * (0.44 if len(num_str) == 1 else 0.37)))) if hasattr(font, "path") and font.path else font
+    except Exception:
+        big_font = font
+    bb = draw.textbbox((0, 0), num_str, font=big_font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    draw.text((cx - tw / 2.0 - bb[0], cy - th / 2.0 - bb[1]), num_str, font=big_font, fill=dark)
+
+    return tile.resize((diameter, diameter), Image.Resampling.LANCZOS)
+
+
 _VALID_CLOCK_STYLES = (
     "classic",
+    "stopwatch_arc",
+    "neon_hourglass",
+    "cinema_white_disc",
     "cyber_ring",
     "radar_sweep",
     "vintage_film",
@@ -738,7 +1069,13 @@ def render_countdown_row_onto(
         # Derive diameter proportionally from countdown font size so scrolling/sizing scales the entire clock!
         f_sz = getattr(font, "size", int(110 * scale))
         diameter = max(64, min(int(height * 0.44), int(round(f_sz * 2.15))))
-        if style == "cyber_ring":
+        if style == "stopwatch_arc":
+            tile = _render_stopwatch_arc_tile(diameter, countdown_value, countdown_start, sub_progress, font, number_color)
+        elif style == "neon_hourglass":
+            tile = _render_neon_hourglass_tile(diameter, countdown_value, countdown_start, sub_progress, font, number_color)
+        elif style == "cinema_white_disc":
+            tile = _render_cinema_white_disc_tile(diameter, countdown_value, countdown_start, sub_progress, font, number_color)
+        elif style == "cyber_ring":
             tile = _render_cyber_ring_tile(diameter, countdown_value, countdown_start, sub_progress, number_color)
         elif style == "radar_sweep":
             tile = _render_radar_sweep_tile(diameter, countdown_value, countdown_start, sub_progress, number_color)

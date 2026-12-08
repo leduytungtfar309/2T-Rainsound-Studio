@@ -16,6 +16,9 @@ AUDIO_PRESET_NAMES = [
 
 COUNTDOWN_STYLE_OPTIONS = [
     "classic",
+    "stopwatch_arc",
+    "neon_hourglass",
+    "cinema_white_disc",
     "cyber_ring",
     "radar_sweep",
     "vintage_film",
@@ -28,12 +31,15 @@ COUNTDOWN_STYLE_OPTIONS = [
 
 COUNTDOWN_STYLE_LABELS_VN = {
     "classic": "Mặc định • Số thuần sắc nét",
+    "stopwatch_arc": "Mới • Bấm giờ Vòng Quét (Trắng tối giản)",
+    "neon_hourglass": "Mới • Vòng Neon Gradient + Đồng hồ cát (00:10)",
+    "cinema_white_disc": "Mới • Vòng Đôi Điện Ảnh Trắng Đen (Số Đen Đậm)",
     "cyber_ring": "Đồng hồ LED Cyan 7-đoạn (Vòng chia 10)",
     "radar_sweep": "Đồng hồ Quét Ánh Sáng (Radar Ấm)",
     "vintage_film": "Thước Phim Cổ Điển (Vintage Cinema)",
     "tahoe_glass": "Vòng Kính Lỏng Tahoe (Tối giản)",
     "tick_dial_sec": "Đồng hồ 60 Vạch + Chữ SEC (Kỹ thuật số)",
-    "stopwatch": "Đồng hồ Bấm Giờ (Stopwatch Tối giản)",
+    "stopwatch": "Đồng hồ Bấm Giờ Kim Quét (Stopwatch)",
     "flip_clock": "Đồng hồ Lật Thẻ Cơ Học (Flip Clock)",
     "glow_ticks": "Vòng 72 Vạch Phát Sáng (Neon Glow 00)",
 }
@@ -543,6 +549,25 @@ class VideoRowConfig:
                     valid[oy_key] = 0
         if "text_alignment" in valid and valid["text_alignment"] not in ("left", "center", "right"):
             valid["text_alignment"] = "center"
+        if "duration_hours" in valid:
+            try:
+                valid["duration_hours"] = max(0, min(15, int(valid["duration_hours"])))
+            except Exception:
+                valid["duration_hours"] = 1
+        if "duration_minutes" in valid:
+            try:
+                valid["duration_minutes"] = max(0, min(59, int(valid["duration_minutes"])))
+            except Exception:
+                valid["duration_minutes"] = 0
+        if "duration_seconds" in valid:
+            try:
+                valid["duration_seconds"] = max(0, min(59, int(valid["duration_seconds"])))
+            except Exception:
+                valid["duration_seconds"] = 0
+        if valid.get("duration_hours", 0) >= 15:
+            valid["duration_hours"] = 15
+            valid["duration_minutes"] = 0
+            valid["duration_seconds"] = 0
         if "countdown_style" in valid and valid["countdown_style"] not in COUNTDOWN_STYLE_OPTIONS:
             valid["countdown_style"] = "classic"
         if "countdown_start" in valid:
