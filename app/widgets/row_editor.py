@@ -5,7 +5,7 @@ import winsound
 from pathlib import Path
 from typing import Dict, List
 import qtawesome as qta
-from PySide6.QtCore import QEasingCurve, Qt, QSize, QThread, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, Qt, QSize, QThread, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QIcon, QPixmap, QTransform
 from PySide6.QtWidgets import (
     QFrame,
@@ -129,6 +129,12 @@ class RowEditorWidget(QFrame):
         self._pending_meta_path: str = ""
         self._intro_vid_probe_thread: _IntroVideoMetaProbeThread | None = None
         self._pending_intro_vid_path: str = ""
+        # Bộ gom sự kiện chỉnh sửa nhanh (55ms) giúp gõ chữ / kéo slider mượt 120Hz không giật preview & bảng
+        self._pending_emit = False
+        self._emit_debounce_timer = QTimer(self)
+        self._emit_debounce_timer.setSingleShot(True)
+        self._emit_debounce_timer.setInterval(55)
+        self._emit_debounce_timer.timeout.connect(self._flush_debounced_emit)
 
         self.setMinimumSize(360, 145)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -249,12 +255,36 @@ class RowEditorWidget(QFrame):
         dur_lbl.setFixedWidth(74)
         dur_row.addWidget(dur_lbl)
 
+        # Ô chọn nhanh mốc thời lượng 1h–15h (click chuột trái vào mũi tên để mở danh sách gọn như Kiểu đồng hồ)
+        self.duration_preset_combo = QComboBox()
+        self.duration_preset_combo.setMinimumHeight(30)
+        self.duration_preset_combo.setMinimumWidth(164)
+        self.duration_preset_combo.setMaxVisibleItems(16)
+        self.duration_preset_combo.setToolTip(
+            "Click chuột trái vào mũi tên để chọn nhanh mốc thời lượng từ 1 giờ đến 15 giờ\n"
+            "(Hoặc tùy chỉnh lẻ phút/giây trực tiếp ở các ô bên cạnh)"
+        )
+        for h_opt in range(1, 16):
+            suffix_txt = " • Tối đa" if h_opt == 15 else ""
+            self.duration_preset_combo.addItem(
+                qta.icon("mdi6.clock-outline", color="#38BDF8" if h_opt < 15 else "#34D399"),
+                f"{h_opt} giờ ({h_opt:02d}:00:00){suffix_txt}",
+                h_opt,
+            )
+        self.duration_preset_combo.addItem(
+            qta.icon("mdi6.tune-variant", color="#FBBF24"),
+            "Tùy chỉnh (giờ/phút/giây)",
+            0,
+        )
+        self.duration_preset_combo.currentIndexChanged.connect(self._on_duration_preset_selected)
+        dur_row.addWidget(self.duration_preset_combo)
+
         self.hours_spin = QSpinBox()
         self.hours_spin.setRange(0, 15)
         self.hours_spin.setSuffix(" giờ")
         self.hours_spin.setMinimumWidth(72)
         self.hours_spin.setMinimumHeight(30)
-        self.hours_spin.setToolTip("Thời lượng giờ của video (tối đa 15 tiếng)")
+        self.hours_spin.setToolTip("Chỉnh tay số giờ (tối đa 15 tiếng)")
         self.hours_spin.valueChanged.connect(self._on_duration_spin_changed)
         dur_row.addWidget(self.hours_spin)
 
@@ -274,21 +304,8 @@ class RowEditorWidget(QFrame):
         self.secs_spin.valueChanged.connect(self._on_duration_spin_changed)
         dur_row.addWidget(self.secs_spin)
 
+        # Giữ dict rỗng bảo toàn tương thích ngược nếu script cũ tham chiếu
         self._quick_hour_btns = {}
-        for lbl, hrs in [("1g", 1), ("2g", 2), ("3g", 3), ("4g", 4), ("5g", 5), ("6g", 6), ("8g", 8), ("10g", 10), ("12g", 12), ("15g", 15)]:
-            btn = QPushButton(lbl)
-            btn.setObjectName("ghostBtn")
-            btn.setCheckable(True)
-            btn.setStyleSheet("padding: 2px 7px; min-height: 22px;")
-            btn.setToolTip(f"Đặt nhanh thời lượng {hrs} giờ")
-            btn.setMinimumHeight(28)
-            btn.clicked.connect(lambda _, h=hrs: self._set_quick_hours(h))
-            dur_row.addWidget(btn)
-            self._quick_hour_btns[hrs] = btn
-        # Mặc định ở Black Screen hiển thị 1g 3g 5g 8g 10g 12g 15g; khi sang Motion hiển thị đầy đủ 1g–15g
-        self._quick_hour_btns[2].setVisible(False)
-        self._quick_hour_btns[4].setVisible(False)
-        self._quick_hour_btns[6].setVisible(False)
 
         dur_card_lay.addWidget(dur_wrap)
 
@@ -1146,6 +1163,7 @@ class RowEditorWidget(QFrame):
             self.section_title.setText("DANH SÁCH TRỐNG — HÃY BẤM 'THÊM' HOẶC '30 MẪU GỐC'")
 
     def load_row(self, row: VideoRowConfig):
+        self.flush_pending_edits()
         self.set_empty_state(False)
         self._loading = True
         self.current_row = row
@@ -1348,20 +1366,30 @@ class RowEditorWidget(QFrame):
 
     def _sync_quick_hour_highlights(self):
         cur_h = self.hours_spin.value()
-        exact_hour = (self.mins_spin.value() == 0 and self.secs_spin.value() == 0)
-        for hrs, btn in self._quick_hour_btns.items():
-            is_sel = exact_hour and cur_h == hrs
-            btn.blockSignals(True)
-            btn.setChecked(is_sel)
-            btn.blockSignals(False)
-            if is_sel:
-                btn.setStyleSheet(
-                    "padding: 2px 7px; min-height: 22px; "
-                    "background-color: rgba(14, 165, 233, 210); color: #FFFFFF; "
-                    "border: 1px solid rgba(125, 211, 252, 230); font-weight: 700;"
+        cur_m = self.mins_spin.value()
+        cur_s = self.secs_spin.value()
+        exact_hour = (cur_m == 0 and cur_s == 0 and 1 <= cur_h <= 15)
+        self.duration_preset_combo.blockSignals(True)
+        if exact_hour:
+            idx = self.duration_preset_combo.findData(cur_h)
+            if idx >= 0:
+                self.duration_preset_combo.setCurrentIndex(idx)
+        else:
+            custom_idx = self.duration_preset_combo.findData(0)
+            if custom_idx >= 0:
+                self.duration_preset_combo.setItemText(
+                    custom_idx,
+                    f"Tùy chỉnh ({cur_h:02d}:{cur_m:02d}:{cur_s:02d})",
                 )
-            else:
-                btn.setStyleSheet("padding: 2px 7px; min-height: 22px;")
+                self.duration_preset_combo.setCurrentIndex(custom_idx)
+        self.duration_preset_combo.blockSignals(False)
+
+    def _on_duration_preset_selected(self):
+        if self._loading:
+            return
+        val = self.duration_preset_combo.currentData()
+        if isinstance(val, int) and 1 <= val <= 15:
+            self._set_quick_hours(val)
 
     def _on_duration_spin_changed(self):
         # Đảm bảo thời lượng tối đa đúng 15 giờ 0 phút 0 giây
@@ -1390,6 +1418,20 @@ class RowEditorWidget(QFrame):
         self.mins_spin.blockSignals(False)
         self.secs_spin.blockSignals(False)
         self._on_duration_spin_changed()
+        self.flush_pending_edits()
+
+    def _flush_debounced_emit(self):
+        if self._pending_emit:
+            self._pending_emit = False
+            self.row_updated.emit()
+
+    def flush_pending_edits(self):
+        """Phát ngay các thay đổi đang gom để không mất dữ liệu khi chuyển dòng hoặc bắt đầu xuất."""
+        if self._emit_debounce_timer.isActive():
+            self._emit_debounce_timer.stop()
+        if self._pending_emit:
+            self._pending_emit = False
+            self.row_updated.emit()
 
     def _update_rate_control_ui(self):
         is_cbr = (self.rate_control_combo.currentData() or "vbr") == "cbr"
@@ -1489,7 +1531,17 @@ class RowEditorWidget(QFrame):
         elif r.intro_video_path:
             self._refresh_intro_video_meta_label()
 
-        self.row_updated.emit()
+        # Gom mượt các lần gõ chữ / kéo slider liên tiếp (55ms) để thao tác đa nhiệm đạt 120Hz không giật
+        sender = self.sender()
+        is_rapid_input = isinstance(sender, (QLineEdit, QSpinBox, QDoubleSpinBox, QSlider))
+        if is_rapid_input:
+            self._pending_emit = True
+            self._emit_debounce_timer.start()
+        else:
+            if self._emit_debounce_timer.isActive():
+                self._emit_debounce_timer.stop()
+            self._pending_emit = False
+            self.row_updated.emit()
 
     def _populate_font_combo(self):
         current = self.font_combo.currentData() if self.font_combo.count() else None
@@ -1644,18 +1696,6 @@ class RowEditorWidget(QFrame):
         self.black_screen_only_box.setVisible(not is_motion)
         self.bs_visual_row_widget.setVisible(not is_motion)
         self.motion_only_box.setVisible(is_motion)
-
-        # Nút chọn nhanh giờ: Black Screen (1g, 3g, 5g, 8g, 10g, 12g, 15g) | Motion (1g, 2g, 3g, 4g, 5g, 6g, 8g, 10g, 12g, 15g — trọn dải 1h–15h)
-        self._quick_hour_btns[1].setVisible(True)
-        self._quick_hour_btns[2].setVisible(is_motion)
-        self._quick_hour_btns[3].setVisible(True)
-        self._quick_hour_btns[4].setVisible(is_motion)
-        self._quick_hour_btns[5].setVisible(True)
-        self._quick_hour_btns[6].setVisible(is_motion)
-        self._quick_hour_btns[8].setVisible(True)
-        self._quick_hour_btns[10].setVisible(True)
-        self._quick_hour_btns[12].setVisible(True)
-        self._quick_hour_btns[15].setVisible(True)
 
         if is_motion:
             self.sec1_lbl.setText("THỜI LƯỢNG XUẤT MOTION (TÙY CHỈNH 1H – 15H • NHÂN LẶP TỰ ĐỘNG)")

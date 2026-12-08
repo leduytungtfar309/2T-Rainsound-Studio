@@ -293,6 +293,13 @@ class MainWindow(QMainWindow):
         self.logger.add_ui_callback(self._on_log_message)
         self._detect_encoders_and_sync_ui(async_probe=True)
 
+        # Bộ gom chuyển dòng nhanh (30ms) giúp lướt danh sách 30 video bằng phím mũi tên/chuột siêu mượt không khựng preview
+        self._pending_preview_row: Optional[VideoRowConfig] = None
+        self._preview_switch_timer = QTimer(self)
+        self._preview_switch_timer.setSingleShot(True)
+        self._preview_switch_timer.setInterval(30)
+        self._preview_switch_timer.timeout.connect(self._apply_pending_preview_row)
+
         self.batch_table.set_rows(self.rows)
         if self.rows:
             self.row_editor.load_row(self.rows[0])
@@ -2309,7 +2316,7 @@ class MainWindow(QMainWindow):
         if notify and hasattr(self, "toast"):
             if norm == "motion":
                 self.toast.show_message(
-                    "Đã mở tab MOTION — Nạp video (tới ~100MB+) từ ổ cứng, ghép lặp 1g–10g & Sound Effect",
+                    "Đã mở tab MOTION — Nạp video (tới ~100MB+) từ ổ cứng, ghép lặp 1g–15g & Sound Effect",
                     kind="success",
                     duration_ms=2200,
                 )
@@ -2330,14 +2337,23 @@ class MainWindow(QMainWindow):
         else:
             self._sync_header_mode_buttons(mode)
 
+    def _apply_pending_preview_row(self):
+        row = self._pending_preview_row
+        self._pending_preview_row = None
+        if row is not None:
+            self.intro_preview.set_row(row)
+
     @Slot(int)
     def _on_row_selected(self, idx: int):
         if 0 <= idx < len(self.rows):
             r = self.rows[idx]
             self.row_editor.load_row(r)
-            self.intro_preview.set_row(r)
+            self._pending_preview_row = r
+            self._preview_switch_timer.start()
             self._sync_header_mode_buttons(self._active_workspace_tab)
         else:
+            self._preview_switch_timer.stop()
+            self._pending_preview_row = None
             self.intro_preview.stop_playback()
             self.row_editor.set_empty_state(True)
 
@@ -2361,7 +2377,7 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _on_rows_modified(self):
-        self._save_active_batch()
+        self._schedule_save_active_batch()
         self._style_workspace_tab_buttons()
         self._update_estimated_batch_size()
 
@@ -2798,6 +2814,7 @@ class MainWindow(QMainWindow):
             self._update_estimated_batch_size()
 
     def _on_validate_batch_clicked(self) -> bool:
+        self.row_editor.flush_pending_edits()
         ok, errors, warnings = self.validator.validate_batch(self.rows, self.settings, library=self.library)
         for w in warnings:
             self.logger.log(w, level="WARNING")
@@ -2840,6 +2857,7 @@ class MainWindow(QMainWindow):
         self.confirm_export_yes_btn.setEnabled(n_sel > 0)
 
     def _show_export_confirm_bar(self):
+        self.row_editor.flush_pending_edits()
         self._refresh_export_confirm_bar_text()
         if self._export_confirm_anim is not None:
             self._export_confirm_anim.stop()
@@ -3190,6 +3208,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         try:
+            self.row_editor.flush_pending_edits()
             self._flush_pending_batch_save()
             self._save_ui_layout()
         except Exception:
