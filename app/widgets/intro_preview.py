@@ -1465,7 +1465,7 @@ class IntroPreviewWidget(QFrame):
 
     def adjust_icon_size(self, delta: int, selected_icon: Optional[str] = None):
         cur = int(getattr(self.current_row, "icon_size", 130))
-        new_sz = max(40, min(320, cur + int(delta)))
+        new_sz = max(40, min(600, cur + int(delta)))
         if new_sz == cur:
             return
         self.current_row.icon_size = new_sz

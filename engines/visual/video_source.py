@@ -43,8 +43,8 @@ def compute_intro_video_strip_rect(width: int, height: int) -> Tuple[int, int, i
 
 def normalize_intro_video_params(
     fit_mode: str = "crop",
-    blur_radius: float = 18.0,
-    opacity: float = 0.35,
+    blur_radius: float = 1.0,
+    opacity: float = 1.0,
     canvas_height: int = 1080,
 ) -> Tuple[str, float, float]:
     """
@@ -58,7 +58,7 @@ def normalize_intro_video_params(
     try:
         base_blur = float(blur_radius)
     except Exception:
-        base_blur = 18.0
+        base_blur = 1.0
     base_blur = max(INTRO_VIDEO_BLUR_MIN, min(INTRO_VIDEO_BLUR_MAX, base_blur))
     scale = max(0.1, float(canvas_height) / 1080.0)
     scaled_blur = round(base_blur * scale, 2) if base_blur >= 0.25 else 0.0
@@ -66,7 +66,7 @@ def normalize_intro_video_params(
     try:
         op = float(opacity)
     except Exception:
-        op = 0.35
+        op = 1.0
     op = round(max(INTRO_VIDEO_OPACITY_MIN, min(INTRO_VIDEO_OPACITY_MAX, op)), 3)
     return fit, scaled_blur, op
 
@@ -74,8 +74,8 @@ def normalize_intro_video_params(
 def build_intro_video_strip_filter(
     strip_w: int,
     strip_h: int,
-    blur_sigma: float = 18.0,
-    opacity: float = 0.35,
+    blur_sigma: float = 1.0,
+    opacity: float = 1.0,
     fit_mode: str = "crop",
     fps: Optional[float] = None,
 ) -> str:

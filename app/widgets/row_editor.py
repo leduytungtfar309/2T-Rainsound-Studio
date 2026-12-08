@@ -644,13 +644,13 @@ class RowEditorWidget(QFrame):
         icon_row.addWidget(ics_lbl)
 
         self.icon_size_spin = QSpinBox()
-        self.icon_size_spin.setRange(40, 320)
-        self.icon_size_spin.setSingleStep(5)
+        self.icon_size_spin.setRange(40, 600)
+        self.icon_size_spin.setSingleStep(10)
         self.icon_size_spin.setSuffix(" px")
         self.icon_size_spin.setValue(130)
-        self.icon_size_spin.setMinimumWidth(88)
+        self.icon_size_spin.setMinimumWidth(92)
         self.icon_size_spin.setMinimumHeight(32)
-        self.icon_size_spin.setToolTip("Tùy chỉnh kích thước 2 icon kẹp số đếm ngược (40 - 320 px ở 1080p)")
+        self.icon_size_spin.setToolTip("Tùy chỉnh kích thước 2 icon kẹp số đếm ngược (40 – 600 px ở 1080p)")
         self.icon_size_spin.valueChanged.connect(self._on_field_edited)
         icon_row.addWidget(self.icon_size_spin)
         bs_lay.addLayout(icon_row)
@@ -709,12 +709,12 @@ class RowEditorWidget(QFrame):
         _prep_combo(self.intro_video_fit_combo, 10)
         self.intro_video_fit_combo.setMinimumWidth(136)
         self.intro_video_fit_combo.setMinimumHeight(28)
-        self.intro_video_fit_combo.addItem("Phủ kín (Giữa)", "crop")
+        self.intro_video_fit_combo.addItem("Căn giữa (Phủ kín)", "crop")
         self.intro_video_fit_combo.addItem("Phủ kín (Phần đáy)", "crop_bottom")
         self.intro_video_fit_combo.addItem("Giữ trọn khung", "contain")
         self.intro_video_fit_combo.setToolTip(
             "Cách hiển thị video mờ đáy (đồng bộ 100% giữa Mô phỏng & Video xuất):\n"
-            "• Phủ kín (Giữa): Phóng đầy chiều ngang, lấy dải giữa video.\n"
+            "• Căn giữa (Phủ kín): Phóng đầy chiều ngang, lấy dải giữa video (Mặc định).\n"
             "• Phủ kín (Phần đáy): Phóng đầy chiều ngang, ưu tiên lấy mép dưới video.\n"
             "• Giữ trọn khung: Hiển thị toàn bộ khung video, không cắt mất trên/dưới."
         )
@@ -732,12 +732,12 @@ class RowEditorWidget(QFrame):
         blur_lay.addWidget(blur_lbl)
         self.intro_video_blur_spin = QSpinBox()
         self.intro_video_blur_spin.setRange(0, 60)
-        self.intro_video_blur_spin.setSingleStep(2)
+        self.intro_video_blur_spin.setSingleStep(1)
         self.intro_video_blur_spin.setSuffix(" px")
-        self.intro_video_blur_spin.setValue(18)
+        self.intro_video_blur_spin.setValue(1)
         self.intro_video_blur_spin.setMinimumWidth(82)
         self.intro_video_blur_spin.setMinimumHeight(28)
-        self.intro_video_blur_spin.setToolTip("Mức làm mờ Gaussian của video đáy Intro (0 = sắc nét, 18 = mặc định, tự quy đổi theo độ phân giải 540p/1080p/4K)")
+        self.intro_video_blur_spin.setToolTip("Mức làm mờ Gaussian của video đáy Intro (0 = sắc nét, 1 px = mặc định, tự quy đổi theo độ phân giải 540p/1080p/4K)")
         self.intro_video_blur_spin.valueChanged.connect(self._on_field_edited)
         blur_lay.addWidget(self.intro_video_blur_spin)
         iv_ctrl_flow.addWidget(blur_grp)
@@ -754,10 +754,10 @@ class RowEditorWidget(QFrame):
         self.intro_video_opacity_spin.setRange(5, 100)
         self.intro_video_opacity_spin.setSingleStep(5)
         self.intro_video_opacity_spin.setSuffix("%")
-        self.intro_video_opacity_spin.setValue(35)
+        self.intro_video_opacity_spin.setValue(100)
         self.intro_video_opacity_spin.setMinimumWidth(80)
         self.intro_video_opacity_spin.setMinimumHeight(28)
-        self.intro_video_opacity_spin.setToolTip("Độ sáng hiển thị của video mờ đáy (5% – 100%, mặc định 35%, khớp 1:1 với video xuất)")
+        self.intro_video_opacity_spin.setToolTip("Độ sáng hiển thị của video mờ đáy (5% – 100%, mặc định 100%, khớp 1:1 với video xuất)")
         self.intro_video_opacity_spin.valueChanged.connect(self._on_field_edited)
         op_lay.addWidget(self.intro_video_opacity_spin)
         iv_ctrl_flow.addWidget(op_grp)
@@ -1217,14 +1217,14 @@ class RowEditorWidget(QFrame):
         idx_r = self.right_icon_combo.findData(row.right_rain_icon)
         if idx_r >= 0:
             self.right_icon_combo.setCurrentIndex(idx_r)
-        self.icon_size_spin.setValue(max(40, min(320, int(row.icon_size))))
+        self.icon_size_spin.setValue(max(40, min(600, int(row.icon_size))))
         self.intro_video_edit.setText(row.intro_video_path)
         idx_ivf = self.intro_video_fit_combo.findData(getattr(row, "intro_video_fit", "crop") or "crop")
         if idx_ivf >= 0:
             self.intro_video_fit_combo.setCurrentIndex(idx_ivf)
-        self.intro_video_blur_spin.setValue(max(0, min(60, int(round(float(getattr(row, "intro_video_blur", 18.0)))))))
+        self.intro_video_blur_spin.setValue(max(0, min(60, int(round(float(getattr(row, "intro_video_blur", 1.0)))))))
         self.intro_video_opacity_spin.setValue(
-            max(5, min(100, int(round(float(getattr(row, "intro_video_opacity", 0.35)) * 100.0))))
+            max(5, min(100, int(round(float(getattr(row, "intro_video_opacity", 1.0)) * 100.0))))
         )
         self._refresh_intro_video_meta_label()
 
@@ -1266,7 +1266,7 @@ class RowEditorWidget(QFrame):
         self._loading = True
         try:
             self.title_size_spin.setValue(max(18, min(220, int(self.current_row.title_font_size))))
-            self.icon_size_spin.setValue(max(40, min(320, int(self.current_row.icon_size))))
+            self.icon_size_spin.setValue(max(40, min(600, int(self.current_row.icon_size))))
         finally:
             self._loading = prev
 
@@ -1322,7 +1322,7 @@ class RowEditorWidget(QFrame):
                 row_id=keep_id,
                 enabled=keep_enabled,
                 output_filename=keep_filename,
-                duration_hours=4,
+                duration_hours=8,
                 duration_minutes=0,
                 duration_seconds=0,
                 studio_mode="motion",
@@ -1332,7 +1332,7 @@ class RowEditorWidget(QFrame):
                 motion_loop_video=True,
                 motion_mute_source_audio=True,
                 video_codec="h265",
-                rate_control="vbr",
+                rate_control="cbr",
                 video_bitrate_kbps=3500,
                 audio_preset="Library Audio",
                 rain_base_gain=1.0,
@@ -1345,7 +1345,16 @@ class RowEditorWidget(QFrame):
                 row_id=keep_id,
                 enabled=keep_enabled,
                 output_filename=keep_filename,
+                duration_hours=8,
+                duration_minutes=0,
+                duration_seconds=0,
                 studio_mode="black_screen",
+                video_codec="h265",
+                rate_control="cbr",
+                video_bitrate_kbps=3500,
+                intro_video_fit="crop",
+                intro_video_blur=1.0,
+                intro_video_opacity=1.0,
                 random_seed=keep_seed,
             )
             mode_vn = "Black Screen"

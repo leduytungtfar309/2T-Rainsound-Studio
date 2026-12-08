@@ -1162,12 +1162,15 @@ class BatchTableWidget(QFrame):
             new_row = VideoRowConfig(
                 row_id=new_id,
                 output_filename=fname,
-                duration_hours=4,
+                duration_hours=8,
                 studio_mode="motion",
                 intro_enabled=False,
                 motion_loop_video=True,
                 motion_mute_source_audio=True,
                 motion_video_fit="cover",
+                video_codec="h265",
+                rate_control="cbr",
+                video_bitrate_kbps=3500,
                 loop_audio=True,
                 random_seed=2000 + new_id * 37,
             )
@@ -1175,6 +1178,13 @@ class BatchTableWidget(QFrame):
             new_row = VideoRowConfig(
                 row_id=new_id,
                 output_filename=fname,
+                duration_hours=8,
+                video_codec="h265",
+                rate_control="cbr",
+                video_bitrate_kbps=3500,
+                intro_video_fit="crop",
+                intro_video_blur=1.0,
+                intro_video_opacity=1.0,
                 random_seed=1000 + new_id * 37,
             )
         self.rows.append(new_row)

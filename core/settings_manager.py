@@ -262,7 +262,7 @@ class SettingsManager:
                 row.left_rain_icon = raw.get("left_rain_icon") or "rain_cloud.png"
                 row.right_rain_icon = raw.get("right_rain_icon") or "rain_cloud.png"
                 if raw.get("icon_size"):
-                    row.icon_size = max(40, min(320, int(float(raw["icon_size"]))))
+                    row.icon_size = max(40, min(600, int(float(raw["icon_size"]))))
                 for ox_attr in (
                     "left_icon_offset_x",
                     "right_icon_offset_x",

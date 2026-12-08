@@ -1086,10 +1086,13 @@ class MainWindow(QMainWindow):
         self.export_confirm_meta_lbl.setStyleSheet("background: transparent; color: #93C5FD; font-size: 11.5px; font-weight: 600;")
         ec_lay.addWidget(self.export_confirm_meta_lbl, stretch=1)
 
-        self.confirm_export_yes_btn = QPushButton(" Xác nhận Xuất")
+        self.confirm_export_yes_btn = QPushButton(" Xác nhận Xuất (Enter)")
         self.confirm_export_yes_btn.setObjectName("successBtn")
         self.confirm_export_yes_btn.setMinimumHeight(30)
+        self.confirm_export_yes_btn.setDefault(True)
+        self.confirm_export_yes_btn.setAutoDefault(True)
         self.confirm_export_yes_btn.setIcon(qta.icon("mdi6.check-bold", color="#FFFFFF"))
+        self.confirm_export_yes_btn.setToolTip("Bấm nút này hoặc nhấn phím Enter để bắt đầu xuất ngay • Nhấn Esc để hủy")
         self.confirm_export_yes_btn.clicked.connect(self._confirm_and_launch_batch)
         ec_lay.addWidget(self.confirm_export_yes_btn)
 
@@ -1827,12 +1830,17 @@ class MainWindow(QMainWindow):
                     event.accept()
                     return True
 
-        # 2. Phím Esc -> Đóng mượt thanh xác nhận xuất nếu đang mở
-        if etype == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
-            if hasattr(self, "export_confirm_bar") and self.export_confirm_bar.isVisible():
+        # 2. Phím Esc / Enter khi thanh xác nhận xuất đang mở -> Enter xác nhận xuất luôn, Esc hủy nhanh!
+        if etype == QEvent.Type.KeyPress and hasattr(self, "export_confirm_bar") and self.export_confirm_bar.isVisible():
+            if event.key() == Qt.Key.Key_Escape:
                 self._hide_export_confirm_bar()
                 event.accept()
                 return True
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers():
+                if isinstance(obj, QWidget) and obj.window() is self and self.confirm_export_yes_btn.isEnabled():
+                    self._confirm_and_launch_batch()
+                    event.accept()
+                    return True
 
         # 3. Phím Space (khi không đang gõ trong ô nhập chữ/số) -> Phát / Dừng mô phỏng 16:9
         if etype == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Space and not event.modifiers():
@@ -2577,12 +2585,15 @@ class MainWindow(QMainWindow):
                 row_id=nid,
                 enabled=True,
                 output_filename=f"motion_rain_{nid:02d}.mp4",
-                duration_hours=4,
+                duration_hours=8,
                 studio_mode="motion",
                 intro_enabled=False,
                 motion_loop_video=True,
                 motion_mute_source_audio=True,
                 motion_video_fit="cover",
+                video_codec="h265",
+                rate_control="cbr",
+                video_bitrate_kbps=3500,
                 loop_audio=True,
                 random_seed=2000 + nid * 37,
             )
@@ -2853,7 +2864,7 @@ class MainWindow(QMainWindow):
         self.export_confirm_meta_lbl.setText(
             f"Tổng {tot_hours:.1f} giờ  •  ~{est_gb:.1f} GB  •  {enc_lbl}  •  {disk_lbl}"
         )
-        self.confirm_export_yes_btn.setText(f" Xác nhận Xuất ({n_sel})")
+        self.confirm_export_yes_btn.setText(f" Xác nhận Xuất ({n_sel})  [Enter]")
         self.confirm_export_yes_btn.setEnabled(n_sel > 0)
 
     def _show_export_confirm_bar(self):
@@ -2864,9 +2875,11 @@ class MainWindow(QMainWindow):
         if not self._should_animate_ui():
             self.export_confirm_bar.setMaximumHeight(16777215)
             self.export_confirm_bar.setVisible(True)
+            self.confirm_export_yes_btn.setFocus()
             return
         self.export_confirm_bar.setMaximumHeight(0)
         self.export_confirm_bar.setVisible(True)
+        self.confirm_export_yes_btn.setFocus()
         anim = QVariantAnimation(self)
         anim.setDuration(max(100, int(round(200 * self._animation_scale))))
         anim.setStartValue(0)

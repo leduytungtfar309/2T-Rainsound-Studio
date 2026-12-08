@@ -1100,7 +1100,7 @@ def render_countdown_row_onto(
         center_element_w = tile_w
 
     # 2. Draw Left and Right Rain Icons (safely spaced outside countdown clock, shifted by custom 1080p offsets)
-    clamped_base = max(40, min(320, int(icon_size)))
+    clamped_base = max(40, min(600, int(icon_size)))
     scaled_icon_size = max(24, int(round(clamped_base * scale)))
     min_safe_offset = int(center_element_w // 2 + scaled_icon_size // 2 + int(48 * scale))
     icon_offset_x = max(int(310 * scale), min_safe_offset)

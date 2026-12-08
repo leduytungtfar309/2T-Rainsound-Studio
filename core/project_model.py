@@ -188,12 +188,12 @@ class GlobalSettings:
             try:
                 valid["intro_video_blur"] = round(max(0.0, min(60.0, float(valid["intro_video_blur"]))), 2)
             except Exception:
-                valid["intro_video_blur"] = 18.0
+                valid["intro_video_blur"] = 1.0
         if "intro_video_opacity" in valid:
             try:
                 valid["intro_video_opacity"] = round(max(0.05, min(1.0, float(valid["intro_video_opacity"]))), 3)
             except Exception:
-                valid["intro_video_opacity"] = 0.35
+                valid["intro_video_opacity"] = 1.0
         return cls(**valid)
 
 
@@ -204,7 +204,7 @@ class VideoRowConfig:
     output_filename: str = "video_01.mp4"
 
     # Duration (Main scene duration; total = intro_duration + main_duration)
-    duration_hours: int = 1
+    duration_hours: int = 8
     duration_minutes: int = 0
     duration_seconds: int = 0
 
@@ -263,11 +263,11 @@ class VideoRowConfig:
     right_icon_offset_y: int = 0
     random_icons: bool = False
 
-    # Optional blurred intro video strip
+    # Optional blurred intro video strip (mặc định: Căn giữa, độ mờ 1px, độ sáng 100%)
     intro_video_path: str = ""
-    intro_video_fit: str = "crop"  # "crop", "crop_bottom", or "contain"
-    intro_video_blur: float = 18.0
-    intro_video_opacity: float = 0.35
+    intro_video_fit: str = "crop"  # "crop" (Căn giữa), "crop_bottom", or "contain"
+    intro_video_blur: float = 1.0
+    intro_video_opacity: float = 1.0
 
     # Motion mode (16:9 looping short ~30s source video + Sound Effect audio, no intro/text/icons)
     studio_mode: str = "black_screen"  # "black_screen" or "motion"
@@ -276,9 +276,9 @@ class VideoRowConfig:
     motion_loop_video: bool = True
     motion_mute_source_audio: bool = True
 
-    # Per-video codec & rate-control options (H.265/H.264 + VBR/CBR)
+    # Per-video codec & rate-control options (mặc định: H.265 + CBR)
     video_codec: str = "h265"  # "h265" (HEVC) or "h264" (AVC)
-    rate_control: str = "vbr"  # "vbr" (VBR/CQ tự động) or "cbr" (CBR bitrate cố định)
+    rate_control: str = "cbr"  # "cbr" (CBR bitrate cố định) or "vbr" (VBR/CQ tự động)
     video_bitrate_kbps: int = 3500  # Bitrate mục tiêu khi bật CBR (300 - 50000 kbps)
 
     # Audio Library Mix settings (100% pre-loaded library, no procedural DSP)
@@ -489,12 +489,12 @@ class VideoRowConfig:
             try:
                 valid["intro_video_blur"] = round(max(0.0, min(60.0, float(valid["intro_video_blur"]))), 2)
             except Exception:
-                valid["intro_video_blur"] = 18.0
+                valid["intro_video_blur"] = 1.0
         if "intro_video_opacity" in valid:
             try:
                 valid["intro_video_opacity"] = round(max(0.05, min(1.0, float(valid["intro_video_opacity"]))), 3)
             except Exception:
-                valid["intro_video_opacity"] = 0.35
+                valid["intro_video_opacity"] = 1.0
         if "audio_preset" in valid:
             ap = valid["audio_preset"]
             if ap in LEGACY_AUDIO_PRESET_MAP:
@@ -504,7 +504,7 @@ class VideoRowConfig:
         valid["procedural_gain"] = 0.0
         if "icon_size" in valid:
             try:
-                valid["icon_size"] = max(40, min(320, int(valid["icon_size"])))
+                valid["icon_size"] = max(40, min(600, int(valid["icon_size"])))
             except Exception:
                 valid["icon_size"] = 130
         for fs_key, fs_def in (
@@ -588,8 +588,8 @@ class VideoRowConfig:
             vc = str(valid["video_codec"] or "h265").strip().lower().replace(".", "")
             valid["video_codec"] = "h264" if vc in ("h264", "avc", "avc1", "x264") else "h265"
         if "rate_control" in valid:
-            rc = str(valid["rate_control"] or "vbr").strip().lower()
-            valid["rate_control"] = "cbr" if rc == "cbr" else "vbr"
+            rc = str(valid["rate_control"] or "cbr").strip().lower()
+            valid["rate_control"] = "vbr" if rc == "vbr" else "cbr"
         if "video_bitrate_kbps" in valid:
             try:
                 valid["video_bitrate_kbps"] = max(300, min(50000, int(float(valid["video_bitrate_kbps"]))))
@@ -615,10 +615,11 @@ def create_default_30_rows() -> List[VideoRowConfig]:
     rows: List[VideoRowConfig] = []
     for idx in range(1, 31):
         t_idx = (idx - 1) % len(themes)
-        title, sub, l1, l2, preset, vmode, hrs, mins = themes[t_idx]
+        title, sub, l1, l2, preset, vmode, _hrs, _mins = themes[t_idx]
+        hrs = 8
+        mins = 0
         if idx > 10:
-            hrs = ((idx * 3) % 10) + 1
-            sub = f"{hrs} HOURS ASMR RAIN"
+            sub = "8 HOURS ASMR RAIN"
         icon_choice = ICON_OPTIONS[(idx - 1) % len(ICON_OPTIONS)]
         is_thunder = (t_idx == 4)
         row = VideoRowConfig(
@@ -639,6 +640,12 @@ def create_default_30_rows() -> List[VideoRowConfig]:
             left_rain_icon=icon_choice,
             right_rain_icon=icon_choice,
             icon_size=130,
+            intro_video_fit="crop",
+            intro_video_blur=1.0,
+            intro_video_opacity=1.0,
+            video_codec="h265",
+            rate_control="cbr",
+            video_bitrate_kbps=3500,
             audio_preset=preset,
             random_seed=1000 + idx * 37,
             rain_base_gain=1.0,
@@ -654,17 +661,15 @@ def create_default_30_rows() -> List[VideoRowConfig]:
 
 
 def create_default_motion_rows(count: int = 10) -> List[VideoRowConfig]:
-    """Tạo danh sách lô mặc định riêng cho tab Motion (16:9 Loop 1h–10h + Sound Effect, bỏ hoàn toàn Intro/Chữ/Icon)."""
-    default_hours = [8, 4, 10, 6, 3, 1, 2, 5, 8, 10]
+    """Tạo danh sách lô mặc định riêng cho tab Motion (16:9 Loop mặc định 8h • H.265 CBR + Sound Effect)."""
     rows: List[VideoRowConfig] = []
     for idx in range(1, max(1, int(count)) + 1):
-        hrs = default_hours[(idx - 1) % len(default_hours)]
         rows.append(
             VideoRowConfig(
                 row_id=idx,
                 enabled=True,
                 output_filename=f"motion_rain_{idx:02d}.mp4",
-                duration_hours=hrs,
+                duration_hours=8,
                 duration_minutes=0,
                 duration_seconds=0,
                 studio_mode="motion",
@@ -673,6 +678,9 @@ def create_default_motion_rows(count: int = 10) -> List[VideoRowConfig]:
                 motion_video_fit="cover",
                 motion_loop_video=True,
                 motion_mute_source_audio=True,
+                video_codec="h265",
+                rate_control="cbr",
+                video_bitrate_kbps=3500,
                 audio_preset="Library Audio",
                 random_seed=2000 + idx * 37,
                 rain_base_gain=1.0,
