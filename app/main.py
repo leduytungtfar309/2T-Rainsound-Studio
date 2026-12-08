@@ -25,11 +25,98 @@ from engines.render.gpu_accelerator import (
 if os.environ.get("2T_SAFE_MODE") != "1":
     configure_nvidia_gpu_environment()
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from app.main_window import MainWindow
 from app.theme import load_san_francisco_fonts
+from core.version import APP_VERSION
 from engines.render.encoder_detection import EncoderDetector
+
+
+def _set_windows_app_user_model_id() -> None:
+    """Đăng ký AppUserModelID riêng để thanh Taskbar Windows luôn hiển thị đúng logo 2T sắc nét."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("2T.Rainsound.Studio.v3")
+    except Exception:
+        pass
+
+
+def _load_app_icon(base_dir: Path) -> QIcon:
+    ico = base_dir / "assets" / "icons" / "app_icon.ico"
+    png = base_dir / "assets" / "icons" / "app_logo.png"
+    if ico.is_file():
+        ic = QIcon(str(ico))
+        if not ic.isNull():
+            return ic
+    if png.is_file():
+        return QIcon(str(png))
+    return QIcon()
+
+
+def _create_startup_splash(base_dir: Path, font_family: str = "") -> QSplashScreen | None:
+    """Hiển thị màn hình logo 2T bo góc kính tối siêu nhẹ khi khởi động ứng dụng."""
+    logo_path = base_dir / "assets" / "icons" / "app_logo.png"
+    if not logo_path.is_file():
+        return None
+    logo_pm = QPixmap(str(logo_path))
+    if logo_pm.isNull():
+        return None
+
+    dpr = 2.0
+    w, h = 360, 232
+    canvas = QPixmap(int(w * dpr), int(h * dpr))
+    canvas.setDevicePixelRatio(dpr)
+    canvas.fill(Qt.GlobalColor.transparent)
+
+    p = QPainter(canvas)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+    card = QPainterPath()
+    card.addRoundedRect(2, 2, w - 4, h - 4, 22, 22)
+    bg = QLinearGradient(0, 0, w, h)
+    bg.setColorAt(0.0, QColor(10, 18, 36, 246))
+    bg.setColorAt(0.55, QColor(13, 24, 48, 246))
+    bg.setColorAt(1.0, QColor(8, 15, 30, 248))
+    p.fillPath(card, bg)
+
+    border_pen = QPen(QColor(96, 165, 250, 150), 1.5)
+    p.setPen(border_pen)
+    p.drawPath(card)
+
+    # Vẽ logo 2T sắc nét chính giữa phần trên
+    logo_size = 112
+    scaled_logo = logo_pm.scaled(
+        int(logo_size * dpr),
+        int(logo_size * dpr),
+        Qt.AspectRatioMode.KeepAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    scaled_logo.setDevicePixelRatio(dpr)
+    p.drawPixmap((w - logo_size) // 2, 22, scaled_logo)
+
+    # Tên ứng dụng + phiên bản
+    fam = font_family or "Segoe UI"
+    title_font = QFont(fam, 13, QFont.Weight.Bold)
+    p.setFont(title_font)
+    p.setPen(QColor(248, 250, 252))
+    p.drawText(0, 146, w, 26, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter, f"2T RAINSOUND STUDIO v{APP_VERSION}")
+
+    sub_font = QFont(fam, 9, QFont.Weight.Medium)
+    p.setFont(sub_font)
+    p.setPen(QColor(125, 211, 252))
+    p.drawText(0, 174, w, 22, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter, "Đang khởi động không gian Đa GPU & Đa Ổ đĩa...")
+
+    p.end()
+
+    splash = QSplashScreen(canvas, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint)
+    splash.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    return splash
 
 
 def main():
@@ -69,11 +156,29 @@ def main():
         except Exception as e:
             print(f"Asset setup notice: {e}")
 
+    _set_windows_app_user_model_id()
     qapp = QApplication(sys.argv)
-    qapp.setApplicationName("2T Rainsound")
+    qapp.setApplicationName("2T Rainsound Studio")
+    app_icon = _load_app_icon(BASE_DIR)
+    if not app_icon.isNull():
+        qapp.setWindowIcon(app_icon)
     configure_qt_gpu_compositor(qapp)
-    load_san_francisco_fonts(BASE_DIR, qapp)
+    loaded_font = load_san_francisco_fonts(BASE_DIR, qapp)
+
+    splash = None
+    is_interactive = (
+        "--self-check" not in sys.argv
+        and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+    )
+    if is_interactive:
+        splash = _create_startup_splash(BASE_DIR, font_family=loaded_font)
+        if splash is not None:
+            splash.show()
+            qapp.processEvents()
+
     window = MainWindow(BASE_DIR)
+    if not app_icon.isNull():
+        window.setWindowIcon(app_icon)
     if os.environ.get("2T_SAFE_MODE") == "1":
         window.set_graphics_profile("basic", save=False, notify=False)
     if "--self-check" in sys.argv:
@@ -110,6 +215,8 @@ def main():
             "gpu_telemetry": f"{snap.gpu_short_name} ({snap.gpu_vram_total_gb:.0f}GB, {snap.gpu_util_pct}%, {snap.gpu_temp_c}C)",
             "ram_telemetry": f"{snap.ram_used_gb:.1f}/{snap.ram_total_gb:.0f}GB ({snap.ram_percent}%)",
             "icons_ok": (BASE_DIR / "assets" / "icons" / "rain_cloud.png").is_file(),
+            "app_logo_ok": (BASE_DIR / "assets" / "icons" / "app_logo.png").is_file()
+            and (BASE_DIR / "assets" / "icons" / "app_icon.ico").is_file(),
             "nvidia_icon_ok": (BASE_DIR / "assets" / "icons" / "gpu_nvidia.png").is_file(),
             "reset_icon_ok": (BASE_DIR / "assets" / "icons" / "ui_reset_arrows.png").is_file(),
             "arrows_ok": (BASE_DIR / "assets" / "icons" / "ui_arrow_down.png").is_file(),
@@ -245,6 +352,8 @@ def main():
         qapp.processEvents()
         sys.exit(0)
     window.show()
+    if splash is not None:
+        splash.finish(window)
     sys.exit(qapp.exec())
 
 

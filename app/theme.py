@@ -283,10 +283,9 @@ QLabel#telemetryPill {
 }
 
 QLabel#brandLogoBadge {
-    background-color: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #38BDF8, stop:0.5 #2563EB, stop:1 #1D4ED8);
-    border: 1px solid rgba(186, 230, 253, 195);
-    border-radius: 9px;
-    padding: 4px;
+    background-color: transparent;
+    border: none;
+    padding: 0px;
 }
 
 QLabel#brandVersionPill {

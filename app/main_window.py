@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import List, Optional
 import qtawesome as qta
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, QSize, Qt, QThread, QTimer, QVariantAnimation, Signal, Slot
-from PySide6.QtGui import QActionGroup, QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
+from PySide6.QtGui import QActionGroup, QDragEnterEvent, QDropEvent, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
@@ -192,7 +192,14 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(
             f"2T Rainsound Studio v{self.APP_VERSION} — Không Gian Sản Xuất Đa GPU & Đa Ổ Đĩa"
         )
-        self.setWindowIcon(qta.icon("mdi6.weather-pouring", color="#38BDF8"))
+        _ico_p = self.base_dir / "assets" / "icons" / "app_icon.ico"
+        _png_p = self.base_dir / "assets" / "icons" / "app_logo.png"
+        if _ico_p.is_file():
+            self.setWindowIcon(QIcon(str(_ico_p)))
+        elif _png_p.is_file():
+            self.setWindowIcon(QIcon(str(_png_p)))
+        else:
+            self.setWindowIcon(qta.icon("mdi6.weather-pouring", color="#38BDF8"))
         self.setMinimumSize(920, 620)
         self.setAcceptDrops(True)
         self.setStyleSheet(DARK_STYLESHEET)
@@ -490,7 +497,22 @@ class MainWindow(QMainWindow):
 
         logo_ic = QLabel()
         logo_ic.setObjectName("brandLogoBadge")
-        logo_ic.setPixmap(qta.icon("mdi6.weather-pouring", color="#FFFFFF").pixmap(18, 18))
+        logo_ic.setFixedSize(30, 30)
+        _logo_png = self.base_dir / "assets" / "icons" / "app_logo.png"
+        if _logo_png.is_file():
+            _pm = QPixmap(str(_logo_png))
+            if not _pm.isNull():
+                _scaled = _pm.scaled(
+                    60, 60,
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                _scaled.setDevicePixelRatio(2.0)
+                logo_ic.setPixmap(_scaled)
+            else:
+                logo_ic.setPixmap(qta.icon("mdi6.weather-pouring", color="#FFFFFF").pixmap(22, 22))
+        else:
+            logo_ic.setPixmap(qta.icon("mdi6.weather-pouring", color="#FFFFFF").pixmap(22, 22))
         brand_lay.addWidget(logo_ic)
 
         title_lbl = QLabel("2T RAINSOUND Studio")
