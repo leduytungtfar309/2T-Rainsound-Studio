@@ -1,0 +1,28 @@
+{
+  "Library Audio": {
+    "rain_base_gain": 1.00,
+    "droplet_gain": 0.00,
+    "wind_gain": 0.00,
+    "thunder_gain": 0.00,
+    "procedural_gain": 0.00,
+    "library_gain": 1.00,
+    "stereo_width": 1.0,
+    "master_gain": 0.90,
+    "normalize_loudness": true,
+    "fade_in_sec": 3.0,
+    "thunder_enabled": false
+  },
+  "Library Mix": {
+    "rain_base_gain": 0.85,
+    "droplet_gain": 0.25,
+    "wind_gain": 0.20,
+    "thunder_gain": 0.00,
+    "procedural_gain": 0.00,
+    "library_gain": 1.00,
+    "stereo_width": 1.05,
+    "master_gain": 0.90,
+    "normalize_loudness": true,
+    "fade_in_sec": 3.0,
+    "thunder_enabled": false
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "output_folder": "output",
+  "temp_folder": "temp",
+  "keep_temp_files": false,
+  "resolution": "1920x1080",
+  "fps": 24,
+  "video_codec": "H.265",
+  "encoder": "multi_gpu",
+  "crf": 24,
+  "encoder_preset": "medium",
+  "audio_codec": "aac",
+  "audio_bitrate": "320k",
+  "audio_sample_rate": 48000,
+  "default_intro_enabled": true,
+  "default_countdown_start": 10,
+  "default_seconds_per_number": 1.0,
+  "default_batch_size": 30,
+  "simultaneous_jobs": 1,
+  "rain_loop_duration": 10.0,
+  "auto_capture_thumbnail": true,
+  "storage_mode": "auto_boost"
+}
