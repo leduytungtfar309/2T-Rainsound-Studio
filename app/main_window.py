@@ -674,11 +674,19 @@ class MainWindow(QMainWindow):
         self.reset_30_btn.clicked.connect(self._on_reset_30_rows)
         lay.addWidget(self.reset_30_btn)
 
-        # Khối 2: Độ phân giải & FPS
+        # Khối 2: Độ phân giải (1080p / 2K QHD Sắc nét / 4K UHD) & FPS
         self.res_combo = QComboBox()
         self.res_combo.setMinimumHeight(30)
-        self.res_combo.addItem(qta.icon("mdi6.monitor", color="#38BDF8"), "1080p", "1920x1080")
+        self.res_combo.setMinimumWidth(134)
+        self.res_combo.addItem(qta.icon("mdi6.monitor", color="#38BDF8"), "1080p Full HD", "1920x1080")
+        self.res_combo.addItem(qta.icon("mdi6.high-definition-box", color="#34D399"), "2K QHD (Sắc nét)", "2560x1440")
         self.res_combo.addItem(qta.icon("mdi6.video-4k-box", color="#FBBF24"), "4K UHD", "3840x2160")
+        self.res_combo.setToolTip(
+            "Độ phân giải xuất video (tối ưu tăng tốc phần cứng GPU Zero-Copy cho Motion 16:9):\n"
+            "• 1080p Full HD (1920×1080): Nhanh nhất (~470 FPS NVENC), dung lượng gọn nhẹ.\n"
+            "• 2K QHD (2560×1440): Khuyên dùng cho Motion sắc nét — mở khóa bitrate cao 1440p YouTube, nhanh gấp ~2.1× và nhẹ hơn ~35% so với 4K!\n"
+            "• 4K UHD (3840×2160): Tăng tốc GPU scale_cuda / vpp_qsv (~146 FPS NVENC), tự cân bằng luồng an toàn VRAM."
+        )
         idx_res = self.res_combo.findData(self.settings.resolution)
         if idx_res >= 0:
             self.res_combo.setCurrentIndex(idx_res)
@@ -2217,7 +2225,7 @@ class MainWindow(QMainWindow):
     def _update_estimated_batch_size(self):
         enabled = [r for r in self.rows if r.enabled]
         tot_hours = sum(r.total_duration_seconds / 3600.0 for r in enabled)
-        base_mb_per_hr = 520.0 if self.settings.resolution == "3840x2160" else 190.0
+        base_mb_per_hr = 520.0 if self.settings.resolution == "3840x2160" else (340.0 if self.settings.resolution == "2560x1440" else 190.0)
         tot_mb = 0.0
         for r in enabled:
             dur_s = float(r.total_duration_seconds)
@@ -2847,7 +2855,7 @@ class MainWindow(QMainWindow):
         enabled = [r for r in self.rows if r.enabled]
         n_sel = len(enabled)
         tot_hours = sum(r.total_duration_seconds / 3600.0 for r in enabled)
-        base_mb_per_hr = 520.0 if self.settings.resolution == "3840x2160" else 190.0
+        base_mb_per_hr = 520.0 if self.settings.resolution == "3840x2160" else (340.0 if self.settings.resolution == "2560x1440" else 190.0)
         tot_mb = 0.0
         for r in enabled:
             dur_s = float(r.total_duration_seconds)

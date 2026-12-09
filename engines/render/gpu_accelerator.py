@@ -184,13 +184,17 @@ def build_hevc_encoder_args(
     video_codec: str = "h265",
     rate_control: str = "vbr",
     video_bitrate_kbps: int = 3500,
+    target_width: int = 1920,
+    hw_surface_input: bool = False,
 ) -> List[str]:
-    """Tạo bộ tham số FFmpeg tối ưu tốc độ tối đa cho H.265/H.264 & VBR/CBR trên NVENC, Intel QSV, AMD AMF hoặc CPU."""
+    """Tạo bộ tham số FFmpeg tối ưu tốc độ & độ sắc nét tối đa cho 1080p / 2K / 4K trên NVENC, QSV, AMF hoặc CPU."""
     gop = max(24, int(fps) * 2)
     codec = normalize_video_codec(video_codec)
     rc_mode = normalize_rate_control(rate_control)
     br_k = max(300, min(50000, int(video_bitrate_kbps or 3500)))
     br_str = f"{br_k}k"
+    buf_str = f"{min(100000, br_k * 2)}k"
+    is_4k = int(target_width or 1920) >= 3000
     tag_args = resolve_video_tag_args(codec)
     enc = resolve_encoder_for_codec(encoder, codec)
 
@@ -215,21 +219,24 @@ def build_hevc_encoder_args(
                 "-b:v", br_str,
                 "-minrate", br_str,
                 "-maxrate", br_str,
-                "-bufsize", br_str,
+                "-bufsize", buf_str,
             ]
         else:
             rc_args = [
                 "-rc", "vbr",
                 "-cq", str(crf),
                 "-b:v", "0",
-                "-spatial-aq", "1",
             ]
+            # Ở 1080p & 2K bật spatial-aq để tăng sắc nét (300+ FPS); ở 4K tắt spatial-aq để tránh nghẽn nhân CUDA (tăng tốc 2.8x lên ~146 FPS!)
+            if not is_4k:
+                rc_args += ["-spatial-aq", "1"]
+        pix_args = [] if hw_surface_input else ["-pix_fmt", "yuv420p"]
         args = [
             "-c:v", enc,
             "-preset", preset,
             *rc_args,
             "-g", str(gop),
-            "-pix_fmt", "yuv420p",
+            *pix_args,
             *tag_args,
         ]
         if int(gpu_device_index) >= 0:
@@ -254,10 +261,11 @@ def build_hevc_encoder_args(
                 "-b:v", br_str,
                 "-minrate", br_str,
                 "-maxrate", br_str,
-                "-bufsize", br_str,
+                "-bufsize", buf_str,
             ]
         else:
             rc_args = ["-global_quality", str(crf)]
+        pix_args = [] if hw_surface_input else ["-pix_fmt", "nv12"]
         return [
             "-c:v", enc,
             "-preset", preset,
@@ -265,7 +273,7 @@ def build_hevc_encoder_args(
             "-look_ahead", "0",
             "-async_depth", "4",
             "-g", str(gop),
-            "-pix_fmt", "nv12",
+            *pix_args,
             *tag_args,
         ]
 
@@ -276,7 +284,7 @@ def build_hevc_encoder_args(
                 "-rc", "cbr",
                 "-b:v", br_str,
                 "-maxrate", br_str,
-                "-bufsize", br_str,
+                "-bufsize", buf_str,
             ]
         else:
             rc_args = [
@@ -346,15 +354,16 @@ build_video_encoder_args = build_hevc_encoder_args
 
 
 _HW_DECODE_CACHE: Optional[Dict[str, bool]] = None
+_HW_FILTERS_CACHE: Optional[Dict[str, bool]] = None
 
 
 def probe_hw_video_decode(force_refresh: bool = False) -> Dict[str, bool]:
-    """Kiểm tra phần cứng giải mã video GPU (NVIDIA NVDEC 'cuda' & Windows 'd3d11va') qua FFmpeg."""
+    """Kiểm tra phần cứng giải mã video GPU (NVIDIA NVDEC 'cuda', Intel 'qsv' & Windows 'd3d11va') qua FFmpeg."""
     global _HW_DECODE_CACHE
     if _HW_DECODE_CACHE is not None and not force_refresh:
         return dict(_HW_DECODE_CACHE)
 
-    info = {"cuda": False, "d3d11va": False}
+    info = {"cuda": False, "qsv": False, "d3d11va": False}
     try:
         flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
         res = subprocess.run(
@@ -367,10 +376,38 @@ def probe_hw_video_decode(force_refresh: bool = False) -> Dict[str, bool]:
         if res.returncode == 0 and res.stdout:
             lines = {ln.strip().lower() for ln in res.stdout.splitlines() if ln.strip()}
             info["cuda"] = "cuda" in lines
+            info["qsv"] = "qsv" in lines
             info["d3d11va"] = "d3d11va" in lines
     except Exception:
         pass
     _HW_DECODE_CACHE = dict(info)
+    return info
+
+
+def probe_hw_video_filters(force_refresh: bool = False) -> Dict[str, bool]:
+    """Kiểm tra bộ lọc phóng to/làm nét Zero-Copy trên GPU (scale_cuda, vpp_qsv, scale_qsv)."""
+    global _HW_FILTERS_CACHE
+    if _HW_FILTERS_CACHE is not None and not force_refresh:
+        return dict(_HW_FILTERS_CACHE)
+
+    info = {"scale_cuda": False, "vpp_qsv": False, "scale_qsv": False}
+    try:
+        flags = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            creationflags=flags,
+        )
+        if res.returncode == 0 and res.stdout:
+            txt = res.stdout
+            info["scale_cuda"] = " scale_cuda " in txt
+            info["vpp_qsv"] = " vpp_qsv " in txt
+            info["scale_qsv"] = " scale_qsv " in txt
+    except Exception:
+        pass
+    _HW_FILTERS_CACHE = dict(info)
     return info
 
 

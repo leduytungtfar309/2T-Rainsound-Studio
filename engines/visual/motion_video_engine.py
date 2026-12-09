@@ -15,6 +15,9 @@ from engines.render.gpu_accelerator import (
     build_hw_decode_args,
     normalize_rate_control,
     normalize_video_codec,
+    probe_hw_video_decode,
+    probe_hw_video_filters,
+    resolve_encoder_for_codec,
     resolve_video_tag_args,
 )
 
@@ -154,18 +157,19 @@ def probe_motion_video_metadata(video_path: str) -> Dict[str, Any]:
         return empty
 
 
-def build_16x9_scale_filter(width: int, height: int, fit_mode: str = "cover") -> str:
+def build_16x9_scale_filter(width: int, height: int, fit_mode: str = "cover", sharpen_upscale: bool = False) -> str:
     """Trả về chuỗi bộ lọc FFmpeg chuẩn khung 16:9 ('cover' phủ kín không viền đen, 'contain' giữ nguyên tỷ lệ)."""
     w = (max(64, int(width)) // 2) * 2
     h = (max(64, int(height)) // 2) * 2
+    sharp_tail = ",unsharp=3:3:0.35:3:3:0.0" if sharpen_upscale else ""
     if str(fit_mode or "cover").strip().lower() == "contain":
         return (
-            f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,"
-            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1"
+            f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd,"
+            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1{sharp_tail}"
         )
     return (
-        f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,"
-        f"crop={w}:{h},setsar=1"
+        f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd,"
+        f"crop={w}:{h},setsar=1{sharp_tail}"
     )
 
 
@@ -428,7 +432,7 @@ class MotionVideoGenerator:
         src_bitrate_mbps = float(meta.get("bitrate_mbps") or 0.0)
         if src_bitrate_mbps <= 0.0 and meta.get("size_bytes", 0) > 0:
             src_bitrate_mbps = (float(meta["size_bytes"]) * 8.0) / (max(0.5, src_dur) * 1_000_000.0)
-        fast_copy_max_mbps = 12.5 if w >= 3000 else 5.0
+        fast_copy_max_mbps = 18.0 if w >= 3000 else (10.5 if w >= 2400 else 6.0)
         can_fast_copy = (
             loop_video
             and rc_mode != "cbr"
@@ -473,43 +477,134 @@ class MotionVideoGenerator:
                 actual_dur = float(tile_meta.get("duration_sec") or min(src_dur, target_total_duration_sec))
                 return output_tile_mp4, actual_dur
 
-        # Hardware GPU Decode (NVDEC/D3D11VA) + Hardware H.265 Encode (NVENC/QSV/AMF/x265) 1 lần duy nhất
+        # === TỐI ƯU TĂNG TỐC PHẦN CỨNG GPU ZERO-COPY CHO MOTION 1080p / 2K QHD / 4K UHD ===
+        src_w = max(1, int(meta.get("width") or w))
+        src_h = max(1, int(meta.get("height") or h))
+        need_scale = (src_w != w or src_h != h)
+        is_upscale = (w > src_w or h > src_h)
+        need_fps = abs(float(meta.get("fps") or fps) - float(fps)) > 0.15
+        tile_target_dur = min(src_dur, target_total_duration_sec) if loop_video else target_total_duration_sec
+        need_tpad = (not loop_video) and (target_total_duration_sec > src_dur + 0.1)
+        same_aspect = abs((src_w / float(src_h)) - (w / float(h))) <= 0.03
+
+        resolved_enc = resolve_encoder_for_codec(settings.encoder, codec)
+        gpu_idx = getattr(settings, "gpu_device_index", -1)
+        hw_dec_caps = probe_hw_video_decode()
+        hw_flt_caps = probe_hw_video_filters()
+
+        def _append_vbr_caps(base_args: List[str]) -> List[str]:
+            if rc_mode != "cbr" and resolved_enc in (
+                "hevc_nvenc", "h264_nvenc", "hevc_qsv", "h264_qsv", "hevc_amf", "h264_amf"
+            ):
+                if w >= 3000:
+                    max_br, buf_sz = "18M", "36M"
+                elif w >= 2400:
+                    max_br, buf_sz = "10M", "20M"
+                else:
+                    max_br, buf_sz = "5M", "10M"
+                return list(base_args) + ["-maxrate", max_br, "-bufsize", buf_sz]
+            return list(base_args)
+
+        # Xây dựng danh sách phương án thực thi theo thứ tự: Zero-Copy 100% VRAM -> HW Decode + CPU Lanczos -> Pure Software Decode + GPU Encode
+        attempts: List[Tuple[List[str], Optional[str], List[str]]] = []
+
+        # Phương án 1 (NHANH NHẤT - 0% tải CPU): Zero-Copy NVIDIA CUDA (NVDEC -> scale_cuda Lanczos -> NVENC)
+        if (
+            resolved_enc in ("hevc_nvenc", "h264_nvenc")
+            and hw_dec_caps.get("cuda")
+            and same_aspect
+            and not need_tpad
+            and not need_fps
+            and ((not need_scale) or hw_flt_caps.get("scale_cuda"))
+        ):
+            cuda_dec = ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
+            if int(gpu_idx) >= 0:
+                cuda_dec += ["-hwaccel_device", str(int(gpu_idx))]
+            cuda_vf = f"scale_cuda={w}:{h}:interp_algo=lanczos:format=nv12" if need_scale else None
+            cuda_enc = _append_vbr_caps(
+                build_hevc_encoder_args(
+                    encoder=settings.encoder,
+                    fps=fps,
+                    crf=settings.crf,
+                    encoder_preset=settings.encoder_preset,
+                    gpu_device_index=gpu_idx,
+                    video_codec=codec,
+                    rate_control=rc_mode,
+                    video_bitrate_kbps=video_bitrate_kbps,
+                    target_width=w,
+                    hw_surface_input=True,
+                )
+            )
+            attempts.append((cuda_dec, cuda_vf, cuda_enc))
+
+        # Phương án 1B (NHANH NHẤT CHO INTEL QSV): Zero-Copy QSV (QSV Decode -> vpp_qsv tăng nét phần cứng -> QSV Encode)
+        if (
+            resolved_enc in ("hevc_qsv", "h264_qsv")
+            and hw_dec_caps.get("qsv")
+            and same_aspect
+            and not need_tpad
+            and not need_fps
+            and ((not need_scale) or hw_flt_caps.get("vpp_qsv") or hw_flt_caps.get("scale_qsv"))
+        ):
+            qsv_dec = ["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"]
+            if need_scale:
+                if hw_flt_caps.get("vpp_qsv"):
+                    # Phần cứng Intel VPP tăng nhẹ chi tiết (detail=16) khi upscale 2K/4K sắc nét hơn
+                    qsv_vf = f"vpp_qsv=w={w}:h={h}:detail={16 if is_upscale else 0}"
+                else:
+                    qsv_vf = f"scale_qsv={w}:{h}"
+            else:
+                qsv_vf = None
+            qsv_enc = _append_vbr_caps(
+                build_hevc_encoder_args(
+                    encoder=settings.encoder,
+                    fps=fps,
+                    crf=settings.crf,
+                    encoder_preset=settings.encoder_preset,
+                    gpu_device_index=gpu_idx,
+                    video_codec=codec,
+                    rate_control=rc_mode,
+                    video_bitrate_kbps=video_bitrate_kbps,
+                    target_width=w,
+                    hw_surface_input=True,
+                )
+            )
+            attempts.append((qsv_dec, qsv_vf, qsv_enc))
+
+        # Phương án 2 & 3 (Dự phòng đa năng hỗ trợ mọi tỷ lệ khung / 10-bit / FPS lẻ / tpad):
         vf_parts: List[str] = []
-        # Tối ưu tốc độ: bỏ qua bộ lọc scale/crop Lanczos nặng nếu nguồn đã khớp đúng độ phân giải 16:9 đích
-        if meta["width"] != w or meta["height"] != h:
-            vf_parts.append(build_16x9_scale_filter(w, h, fit_mode))
+        if need_scale:
+            vf_parts.append(build_16x9_scale_filter(w, h, fit_mode, sharpen_upscale=is_upscale))
         else:
             vf_parts.append("setsar=1")
-        if abs(meta["fps"] - float(fps)) > 0.15:
+        if need_fps:
             vf_parts.append(f"fps={fps}")
-        tile_target_dur = min(src_dur, target_total_duration_sec) if loop_video else target_total_duration_sec
-        if (not loop_video) and target_total_duration_sec > src_dur + 0.1:
+        if need_tpad:
             pad_sec = max(0.0, target_total_duration_sec - src_dur)
             vf_parts.append(f"tpad=stop_mode=clone:stop_duration={pad_sec:.3f}")
-        vf_chain = ",".join(vf_parts)
+        cpu_vf_chain = ",".join(vf_parts)
 
-        enc_args = build_hevc_encoder_args(
-            encoder=settings.encoder,
-            fps=fps,
-            crf=settings.crf,
-            encoder_preset=settings.encoder_preset,
-            gpu_device_index=getattr(settings, "gpu_device_index", -1),
-            video_codec=codec,
-            rate_control=rc_mode,
-            video_bitrate_kbps=video_bitrate_kbps,
+        std_enc_args = _append_vbr_caps(
+            build_hevc_encoder_args(
+                encoder=settings.encoder,
+                fps=fps,
+                crf=settings.crf,
+                encoder_preset=settings.encoder_preset,
+                gpu_device_index=gpu_idx,
+                video_codec=codec,
+                rate_control=rc_mode,
+                video_bitrate_kbps=video_bitrate_kbps,
+                target_width=w,
+                hw_surface_input=False,
+            )
         )
-        # Ở chế độ VBR, giới hạn đỉnh bitrate hợp lý cho video lặp 1h–10h (1080p: 4M, 4K: 12M); ở chế độ CBR đã khóa đúng bitrate mục tiêu
-        if rc_mode != "cbr" and settings.encoder in ("hevc_nvenc", "hevc_qsv", "hevc_amf"):
-            max_br = "12M" if w >= 3000 else "4M"
-            buf_sz = "24M" if w >= 3000 else "8M"
-            enc_args = list(enc_args) + ["-maxrate", max_br, "-bufsize", buf_sz]
-        hw_dec = build_hw_decode_args(
-            settings.encoder,
-            gpu_device_index=getattr(settings, "gpu_device_index", -1),
-        )
+        hw_dec = build_hw_decode_args(settings.encoder, gpu_device_index=gpu_idx)
+        if hw_dec:
+            attempts.append((hw_dec, cpu_vf_chain, std_enc_args))
+        attempts.append(([], cpu_vf_chain, std_enc_args))
 
         last_err = ""
-        for dec_flags in ((hw_dec, []) if hw_dec else ([],)):
+        for dec_flags, vf_opt, enc_opt in attempts:
             cmd = [
                 "ffmpeg",
                 "-nostdin",
@@ -523,13 +618,13 @@ class MotionVideoGenerator:
                 str(Path(mpath).resolve()),
                 "-map",
                 "0:v:0",
-                "-vf",
-                vf_chain,
-                "-an",
             ]
+            if vf_opt:
+                cmd += ["-vf", vf_opt]
+            cmd.append("-an")
             if (not loop_video) or target_total_duration_sec < src_dur:
                 cmd += ["-t", f"{tile_target_dur:.3f}"]
-            cmd += enc_args + [str(output_tile_mp4)]
+            cmd += enc_opt + [str(output_tile_mp4)]
 
             res = subprocess.run(
                 cmd,

@@ -89,8 +89,10 @@ class BatchValidator:
                 errors.append("libx265 software encoder is not available in the installed FFmpeg build.")
 
         # 2. Resolution & FPS checks
-        if settings.resolution not in ("1920x1080", "3840x2160"):
-            errors.append(f"Unsupported resolution: {settings.resolution}. Must be 1920x1080 or 3840x2160.")
+        if settings.resolution not in ("1920x1080", "2560x1440", "3840x2160"):
+            errors.append(
+                f"Unsupported resolution: {settings.resolution}. Must be 1920x1080 (1080p), 2560x1440 (2K QHD), or 3840x2160 (4K UHD)."
+            )
         if settings.fps not in (24, 30):
             errors.append(f"Unsupported FPS: {settings.fps}. Must be 24 or 30.")
 
@@ -113,7 +115,12 @@ class BatchValidator:
 
         # Estimate required disk space
         total_hours = sum(r.total_duration_seconds / 3600.0 for r in enabled_rows)
-        est_mb_per_hour = 650.0 if settings.resolution == "3840x2160" else 220.0
+        if settings.resolution == "3840x2160":
+            est_mb_per_hour = 650.0
+        elif settings.resolution == "2560x1440":
+            est_mb_per_hour = 380.0
+        else:
+            est_mb_per_hour = 220.0
         est_required_bytes = int(total_hours * est_mb_per_hour * 1024 * 1024)
         try:
             usage = shutil.disk_usage(str(out_dir))

@@ -129,7 +129,7 @@ class GlobalSettings:
     output_folder: str = "output"
     temp_folder: str = "temp"
     keep_temp_files: bool = False
-    resolution: str = "1920x1080"  # "1920x1080" or "3840x2160"
+    resolution: str = "1920x1080"  # "1920x1080" (1080p), "2560x1440" (2K QHD), or "3840x2160" (4K UHD)
     fps: int = 24  # 24 or 30
     video_codec: str = "H.265"
     encoder: str = "multi_gpu"  # "multi_gpu", "hevc_nvenc", "hevc_qsv", "hevc_amf", or "libx265"

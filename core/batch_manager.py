@@ -104,6 +104,9 @@ class BatchRenderWorkerThread(QThread):
         gpu_info = cached_hw.get("gpu_info") or {}
         if self.settings.encoder == "multi_gpu":
             gpu_workers = resolve_multi_gpu_workers(enc_info, gpu_info, max_throughput=True)
+            # Bảo vệ ổn định VRAM & I/O đĩa ở 4K UHD (mỗi luồng 4K nặng gấp 4x 1080p): giới hạn tối đa 3 luồng 4K song song
+            if self.settings.width >= 3000 and len(gpu_workers) > 3:
+                gpu_workers = gpu_workers[:3]
         else:
             gpu_workers = [
                 {

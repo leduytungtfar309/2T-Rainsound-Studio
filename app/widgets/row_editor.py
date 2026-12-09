@@ -377,7 +377,7 @@ class RowEditorWidget(QFrame):
         enc_row.addWidget(self.video_bitrate_spin)
 
         self._cbr_preset_btns = {}
-        for br_lbl, br_val in [("2M", 2000), ("4M", 4000), ("8M", 8000)]:
+        for br_lbl, br_val in [("4M", 4000), ("8M (2K)", 8000), ("12M (4K)", 12000)]:
             b_br = QPushButton(br_lbl)
             b_br.setObjectName("ghostBtn")
             b_br.setStyleSheet("padding: 2px 7px; min-height: 22px;")
